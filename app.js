@@ -3,7 +3,7 @@ const $=id=>document.getElementById(id), root=document.documentElement, stage=$(
 const icon=id=>`<svg aria-hidden="true"><use href="#${id}"/></svg>`;
 const storage={get(key,fallback){try{return JSON.parse(localStorage.getItem(key))??fallback}catch{return fallback}},set(key,value){try{localStorage.setItem(key,JSON.stringify(value))}catch{}}};
 const themes=[['original','Original','#fff','#252525'],['discreto','Discreto','#3a3a3a','#c4c4c4'],['impreso','Impreso','#eeece8','#252525'],['enfatico','Enfático','#0b0b0b','#fff'],['relajante','Relajante','#eee1c4','#443824'],['enfocado','Enfocado','#f7f3e8','#333']];
-const animationDefaults={animation:'premium',turnSpeed:'natural',realShadows:true,paperSound:false,haptic:true,bookEdges:true};
+const animationDefaults={animation:'premium',turnSpeed:'natural',realShadows:true,paperSound:false,haptic:true,bookEdges:true,paperMaterial:'classic'};
 const readingDefaults={...animationDefaults,theme:'original',textSize:null,leading:1.48,font:'theme',margin:0,brightness:1,mode:'page',pdfzoom:1};
 const {size:legacySize,...savedPrefs}=storage.get('folio:prefs',{});
 // The old default was saved on every visit. Keep previous non-default choices.
@@ -43,12 +43,14 @@ function refreshMode(){cancelTurn();document.body.classList.toggle('pdf-zoomed',
 function go(i){cancelTurn();index=Math.max(0,Math.min(pages.length-1,Math.round(i)));if(prefs.mode==='scroll'){$('scrollView').children[index]?.scrollIntoView({block:'start',behavior:'instant'});warmPdf()}else{renderPage(front,index);warmPdf()}updateControls()}
 $('scrollView').addEventListener('scroll',()=>{if(prefs.mode!=='scroll')return;clearTimeout(scrollTimer);scrollTimer=setTimeout(()=>{const v=$('scrollView');const h=parseFloat(getComputedStyle(root).getPropertyValue('--pageh'))+10;index=Math.max(0,Math.min(pages.length-1,Math.round(v.scrollTop/h)));updateControls();warmPdf()},70)});
 async function repaginate(){cancelTurn();if(doc.kind==='pdf'){refreshMode();return}const old=pages[index]?.text.slice(0,100).trim(),ratio=index/Math.max(1,pages.length-1),current=++generation;const next=await paginate(doc.html);if(current!==generation)return;pages=next;let found=old?pages.findIndex(p=>p.text.includes(old)): -1;index=found>=0?found:Math.round(ratio*Math.max(0,pages.length-1));refreshMode()}
-// Folio Premium Page Curl Engine: oriented cylindrical strips with reversible physics.
+// Mi biblioteca — Real Paper Physics 2.0: graded curvature, anchored strips and continuous release.
 const clamp=(n,min,max)=>Math.max(min,Math.min(max,n));
 // A bound book turns from its right edge, never around a horizontal roller.
 const MAX_BOOK_TILT=50*Math.PI/180;
 const MAX_BOOK_SLOPE=Math.tan(MAX_BOOK_TILT);
 const stripPool=[];
+const PAPER_MATERIALS={classic:{radius:1,bend:.65,weight:1},thin:{radius:.78,bend:.9,weight:.91},aged:{radius:1.13,bend:.78,weight:1.05},thick:{radius:1.34,bend:.35,weight:1.12}};
+function paperMaterial(){return PAPER_MATERIALS[prefs.paperMaterial]||PAPER_MATERIALS.classic}
 let quality=28,frameCost=0,frameInterval=0,turnQueue=[],soundContext=null;
 function animationMode(){
   if(matchMedia('(prefers-reduced-motion: reduce)').matches)return 'none';
@@ -68,16 +70,20 @@ function acquireStrip(i){
   if(!stripPool[i]){
     const el=document.createElement('div'),content=document.createElement('div'),shade=document.createElement('div');
     el.className='strip';content.className='page-copy';shade.className='strip-shade';
-    el.append(content);stripPool[i]={el,content,shade};
+    const rear=document.createElement('span'),light=document.createElement('span'),dark=document.createElement('span');
+    rear.className='paper-rear';light.className='paper-light';dark.className='paper-dark';shade.append(rear,light,dark);
+    el.append(content);stripPool[i]={el,content,shade,rear,light,dark};
   }
   return stripPool[i];
 }
 // The material point under the finger must be an exact strip boundary.
-function stripBoundaries(lo,hi,count,anchor){
+function stripBoundaries(lo,hi,count,anchor,stableIndex=null){
   const edges=Array.from({length:count+1},(_,i)=>lo+(hi-lo)*i/count);
   if(Number.isFinite(anchor)&&anchor>lo+1e-7&&anchor<hi-1e-7&&count>1){
-    const i=clamp(Math.round((anchor-lo)/(hi-lo)*count),1,count-1);
-    edges[i]=anchor;
+    const i=clamp(stableIndex??Math.round((anchor-lo)/(hi-lo)*count),1,count-1);
+    // Keep the same material seam under the grip when the angle changes.
+    for(let j=1;j<=i;j++)edges[j]=lo+(anchor-lo)*j/i;
+    for(let j=i+1;j<count;j++)edges[j]=anchor+(hi-anchor)*(j-i)/(count-i);
   }
   return edges;
 }
@@ -85,12 +91,13 @@ function layoutStrips(q,axis){
   Object.assign(q,axis);
   const {nx,ny,tx,ty,u0,u1,v0,v1,fragments}=q;
   const anchor=q.grip?nx*q.grip.x+ny*q.grip.y:NaN;
-  const edges=stripBoundaries(u0,u1,fragments.length,anchor);
+  if(q.grip&&q.anchorIndex==null)q.anchorIndex=clamp(Math.round((anchor-u0)/(u1-u0)*fragments.length),1,fragments.length-1);
+  const edges=stripBoundaries(u0,u1,fragments.length,anchor,q.anchorIndex);
   for(let j=0;j<fragments.length;j++){
     const f=fragments[j],a=edges[j],b=edges[j+1];
     f.a=a;f.b=b;
-    f.el.style.width=(b-a+.65)+'px';f.el.style.height=(v1-v0)+'px';
-    f.content.style.transform='matrix('+[nx,tx,ny,ty,-a,-v0].join(',')+')';
+    setPaperStyle(f.el,'width',(b-a+.65)+'px');setPaperStyle(f.el,'height',(v1-v0)+'px');
+    setPaperStyle(f.content,'transform','matrix('+[nx,tx,ny,ty,-a,-v0].join(',')+')');
   }
 }
 function beginTurn(dir,vertical=.5,freeTilt=false,grip=null){
@@ -100,16 +107,18 @@ function beginTurn(dir,vertical=.5,freeTilt=false,grip=null){
   const reverse=dir===-1,mode=animationMode();
   const axis=curlAxis(w,h,1,reverse ? .5 : vertical);
   const movingIndex=reverse?index-1:index,baseIndex=reverse?index:index+1;
-  const q={dir,vertical,w,h,mode,grip:dir===1&&mode==='premium'?grip:null,freeTilt:dir===1&&mode==='premium'&&freeTilt,...axis,fragments:[],t:0,raf:0,dragRaf:0,velocity:0,pressure:0,settling:false,pending:null};
+  const q={dir,vertical,w,h,mode,material:paperMaterial(),grip:dir===1&&mode==='premium'?grip:null,freeTilt:dir===1&&mode==='premium'&&freeTilt,...axis,fragments:[],t:0,raf:0,dragRaf:0,velocity:0,pressure:0,settling:false,pending:null};
   turning=q;
   if(mode==='none')return true;
   renderPage(behind,baseIndex);curl.replaceChildren();
-  const template=document.createElement('div');renderPage(template,movingIndex);
+  const template=reverse?document.createElement('div'):front;if(reverse)renderPage(template,movingIndex);
   const count=mode==='slide'?1:mode==='classic'?28:quality;
   const fragment=document.createDocumentFragment();
   for(let j=0;j<count;j++){
     const f=acquireStrip(j);
     f.content.replaceChildren(...Array.from(template.childNodes,n=>n.cloneNode(true)),f.shade);
+    f.shade.classList.toggle('graded-paper',mode==='premium');f.shade.style.background='transparent';f.shade.style.opacity='1';
+    f.rear.style.opacity=f.light.style.opacity=f.dark.style.opacity='0';
     f.el.style.background='transparent';f.content.style.left='0';f.content.style.top='0';f.content.style.transformOrigin='0 0';
     q.fragments.push(f);fragment.append(f.el);
   }
@@ -119,21 +128,35 @@ function beginTurn(dir,vertical=.5,freeTilt=false,grip=null){
   }else layoutStrips(q,axis);
   stage.classList.add('turning');front.style.visibility='hidden';curl.style.display='block';cast.style.display=prefs.realShadows&&mode!=='slide'?'block':'none';paint(0);return true;
 }
-// Shared cylinder map and its inverse displacement at the grabbed material point.
-function paperMap(s,fold,radius){
+// Cache a smooth graded curvature profile. Its tangent turns continuously from 0 to pi;
+// blending with the cylinder preserves the endpoints and a symmetric paper cross-section.
+const PAPER_SAMPLES=96;
+const PAPER_PROFILE=(()=>{const rows=[{u:0,z:0,angle:0}],step=Math.PI/PAPER_SAMPLES;let u=0,z=0;
+  const angle=a=>a+.30*Math.sin(2*a);
+  for(let i=1;i<=PAPER_SAMPLES;i++){const a=(i-1)*step,b=i*step,m=(a+b)/2;u+=step/6*(Math.cos(angle(a))+4*Math.cos(angle(m))+Math.cos(angle(b)));z+=step/6*(Math.sin(angle(a))+4*Math.sin(angle(m))+Math.sin(angle(b)));rows.push({u,z,angle:angle(b)})}
+  rows[PAPER_SAMPLES].u=0;return rows;
+})();
+function paperProfile(a,bend){
+  a=clamp(a,0,Math.PI);bend=clamp(bend||0,0,1);
+  const u=Math.sin(a),z=1-Math.cos(a);
+  if(!bend)return {u,z,angle:a};
+  const x=a/Math.PI*PAPER_SAMPLES,i=Math.min(PAPER_SAMPLES-1,Math.floor(x)),f=x-i,A=PAPER_PROFILE[i],B=PAPER_PROFILE[i+1];
+  return {u:u+(A.u+(B.u-A.u)*f-u)*bend,z:z+(A.z+(B.z-A.z)*f-z)*bend,angle:a+(A.angle+(B.angle-A.angle)*f-a)*bend};
+}
+function paperMap(s,fold,radius,bend=0){
   if(s<=fold)return {u:s,z:0,angle:0};
   const d=s-fold;
-  if(d<Math.PI*radius){const a=d/radius;return {u:fold+radius*Math.sin(a),z:radius*(1-Math.cos(a)),angle:a}}
-  return {u:fold-(d-Math.PI*radius),z:2*radius,angle:Math.PI};
+  if(d<Math.PI*radius){const p=paperProfile(d/radius,bend);return {u:fold+radius*p.u,z:radius*p.z,angle:p.angle}}
+  return {u:fold-(d-Math.PI*radius),z:radius*paperProfile(Math.PI,bend).z,angle:Math.PI};
 }
-function foldAtGrip(anchorU,displacement,radius){
+function foldAtGrip(anchorU,displacement,radius,bend=0){
   if(displacement<=0)return anchorU;
   const arc=Math.PI*radius;
   if(displacement>=arc)return anchorU-(displacement+arc)/2;
   let lo=0,hi=arc;
   for(let i=0;i<36;i++){
     const d=(lo+hi)/2;
-    if(d-radius*Math.sin(d/radius)<displacement)lo=d;else hi=d;
+    if(d-radius*paperProfile(d/radius,bend).u<displacement)lo=d;else hi=d;
   }
   return anchorU-(lo+hi)/2;
 }
@@ -155,10 +178,11 @@ function gripPose(q,dx,dy){
   const tilt=Math.atan2(-y,-x);
   const axis=curlAxis(q.w,q.h,1,.5,tilt);
   const anchorU=axis.nx*q.grip.x+axis.ny*q.grip.y;
-  const radius=Math.max(1,Math.min(q.w*.14,2+travel*.22)*(1+clamp(q.pressure||0,0,1)*.1));
-  const fold=foldAtGrip(anchorU,travel,radius);
+  const material=q.material||paperMaterial(),bend=material.bend*(.45+.55*Math.abs(axis.tilt)/MAX_BOOK_TILT);
+  const radius=Math.max(1,Math.min(q.w*.16,2+travel*.22*material.radius)*(1+clamp(q.pressure||0,0,1)*.1));
+  const fold=foldAtGrip(anchorU,travel,radius,bend);
   const progress=clamp((axis.u1-fold)/(axis.span+Math.PI*radius),0,.999);
-  return {axis,fold,radius,progress,travel,inward};
+  return {axis,fold,radius,bend,progress,travel,inward};
 }
 function shouldCommitBookPull(dx,dy,w,elapsed,velocity){
   const pull=bookPull(dx,dy);
@@ -176,6 +200,8 @@ function paperReleaseDuration(remaining,factor,speed,commit){
   const base=commit?420+380*remaining:340+360*remaining;
   return clamp(base*factor/(1+.07*clamp(speed,0,2.4)),280,1000);
 }
+function setPaperStyle(el,key,value){if(el.style[key]!==value)el.style[key]=value}
+function paperOpacity(el,value){setPaperStyle(el,'opacity',String(Math.round(clamp(value,0,1)*255)/255))}
 function paint(progress,pose=null){
   const q=turning;if(!q)return;
   const start=performance.now();q.t=clamp(progress,0,1);
@@ -189,22 +215,24 @@ function paint(progress,pose=null){
   const {w,nx,ny,tx,ty,u0,u1,v0,span,fragments}=q;
   const premium=q.mode==='premium',wave=Math.sin(Math.PI*t);
   const flexibility=premium?clamp(1+q.pressure*.22-Math.abs(q.velocity)*.08,.74,1.25):1;
-  const radius=pose?.radius??Math.max(1,w*(.025+.12*wave*flexibility)),fold=pose?.fold??u1-(span+Math.PI*radius)*t;
-  q.pose={radius,fold};
-  const map=s=>paperMap(s,fold,radius);
+  const material=q.material||PAPER_MATERIALS.classic;
+  const bend=premium?(pose?.bend??material.bend*(.45+.55*Math.abs(q.tilt)/MAX_BOOK_TILT)):0;
+  const radius=pose?.radius??Math.max(1,w*(.025+.12*wave*flexibility*(premium?material.radius:1))),fold=pose?.fold??u1-(span+Math.PI*radius)*t;
+  q.pose={radius,fold,bend};
+  const map=s=>paperMap(s,fold,radius,bend);
+  let A=map(fragments[0].a);
   for(const f of fragments){
-    const A=map(f.a),B=map(f.b),scale=(B.u-A.u)/(f.b-f.a),angle=(A.angle+B.angle)/2,z=(A.z+B.z)/2;
-    const x=nx*A.u+tx*v0,y=ny*A.u+ty*v0,back=angle>Math.PI/2;
-    f.el.style.transform='matrix('+[nx*scale,ny*scale,tx,ty,x,y].join(',')+')';
-    f.el.style.zIndex=String(Math.round(z*100)+(back?10000:0));
+    const B=map(f.b),scale=(B.u-A.u)/(f.b-f.a),angle=(A.angle+B.angle)/2,z=(A.z+B.z)/2;A=B;
+    const startU=B.u-scale*(f.b-f.a);
+    const x=nx*startU+tx*v0,y=ny*startU+ty*v0,back=angle>Math.PI/2;
+    setPaperStyle(f.el,'transform','matrix('+[nx*scale,ny*scale,tx,ty,x,y].join(',')+')');
+    setPaperStyle(f.el,'zIndex',String(Math.round(z*100)+(premium?0:back?10000:0)));
     if(premium){
-      // Feather the front/back boundary instead of abruptly switching appearance.
-      const rear=smoothUnit((angle-(Math.PI/2-.25))/.50);
-      const cover=.94*rear;
-      const light=prefs.realShadows?Math.max(0,Math.sin(angle*2))*.075*(1-rear):0;
-      const shadow=prefs.realShadows?(.13*Math.sin(angle)*(1-rear)+.045*Math.sin(angle)*rear):0;
-      f.shade.style.background='linear-gradient(rgba(255,255,255,'+light+'),rgba(255,255,255,'+light+')),linear-gradient(rgba(0,0,0,'+shadow+'),rgba(0,0,0,'+shadow+')),color-mix(in srgb,var(--paper) '+(cover*100)+'%,transparent)';
-      f.shade.style.opacity='1';f.shade.style.boxShadow='none';continue;
+      // Independent static paint layers: only opacity changes as the paper bends.
+      const rear=smoothUnit((angle-(Math.PI/2-.31))/.62),height=clamp(z/Math.max(1,w*.21),0,1);
+      const light=prefs.realShadows?Math.pow(Math.max(0,Math.sin(angle*2)),2)*.095*(1-rear):0;
+      const shadow=prefs.realShadows?Math.sin(angle)*(.10+.06*height)*(1-.65*rear):0;
+      paperOpacity(f.rear,.94*rear);paperOpacity(f.light,light);paperOpacity(f.dark,shadow);continue;
     }
     if(!prefs.realShadows){f.shade.style.background=back?'var(--paper)':'transparent';f.shade.style.opacity=back?'1':'0';continue}
     if(back){
@@ -218,7 +246,10 @@ function paint(progress,pose=null){
   }
   const boundary=100*(fold-u0)/span,deg=Math.atan2(nx,-ny)*180/Math.PI;
   const stop=n=>clamp(boundary+n,0,100).toFixed(2)+'%';
-  cast.style.background=prefs.realShadows?'linear-gradient('+deg+'deg,transparent '+stop(-3)+',rgba(0,0,0,'+(.32*wave)+') '+stop(0)+',rgba(0,0,0,'+(.14*wave)+') '+stop(4)+',transparent '+stop(22)+')':'none';
+  if(prefs.realShadows&&premium){
+    const lift=clamp(map(u1).z/Math.max(1,w*.21),0,1),contact=.24*wave*(1-.35*lift),ambient=.15*wave*(.6+.4*lift),spread=10+16*lift;
+    cast.style.background='linear-gradient('+deg+'deg,transparent '+stop(-2)+',rgba(0,0,0,'+contact+') '+stop(0)+',rgba(0,0,0,'+ambient+') '+stop(3+3*lift)+',transparent '+stop(spread)+')';
+  }else cast.style.background=prefs.realShadows?'linear-gradient('+deg+'deg,transparent '+stop(-3)+',rgba(0,0,0,'+(.32*wave)+') '+stop(0)+',rgba(0,0,0,'+(.14*wave)+') '+stop(4)+',transparent '+stop(22)+')':'none';
   const cost=performance.now()-start;
   frameCost=frameCost?frameCost*.9+cost*.1:cost;
 }
@@ -297,14 +328,14 @@ function finishTurn(commit,velocity=0){
   const q=turning;if(!q||q.settling)return;
   if(q.dragRaf){cancelAnimationFrame(q.dragRaf);q.dragRaf=0;flushDrag(q)}
   q.settling=true;q.commitTarget=commit;
-  const gripStart=q.grip&&q.pose?{...q.pose}:null;
+  const gripStart=q.mode==='premium'&&q.pose?{...q.pose}:null;
   if(q.mode==='none'){completeTurn(q,commit);return}
   const from=q.t,target=commit?1:0,started=performance.now(),premium=q.mode==='premium';
   const factor=prefs.turnSpeed==='slow'?(premium?1.2:1.25):prefs.turnSpeed==='fast'?(premium?.8:.72):1;
   const speed=clamp(Math.abs(velocity),0,2.4);
-  const finalRadius=Math.max(1,q.w*.025),finalFold=commit?q.u0-Math.PI*finalRadius:q.u1;
+  const finalRadius=Math.max(1,q.w*.025),physicalTarget=q.dir===-1?1-target:target,finalFold=physicalTarget===1?q.u0-Math.PI*finalRadius:q.u1;
   const remaining=gripStart?clamp(Math.abs(finalFold-gripStart.fold)/(q.span+Math.PI*finalRadius),0,1):Math.abs(target-from);
-  const duration=premium?paperReleaseDuration(remaining,factor,speed,commit):clamp((140+340*Math.abs(target-from))*factor/(1+speed*.19),100,620);
+  const duration=premium?paperReleaseDuration(remaining,factor*(q.material?.weight||1),speed,commit):clamp((140+340*Math.abs(target-from))*factor/(1+speed*.19),100,620);
   // Small bounded inherited velocity, not a large acceleration spike on release.
   const inherited=commit?Math.max(0,velocity):Math.max(0,-velocity);
   const slope=clamp(inherited*duration/(Math.max(30,remaining*q.w)*2.5),0,1.35);
@@ -317,7 +348,10 @@ function finishTurn(commit,velocity=0){
       const dt=q.releaseFrame===null?0:Math.min(50,now-q.releaseFrame);q.releaseFrame=now;
       q.pressure*=Math.exp(-dt/150);q.velocity*=Math.exp(-dt/110);
     }
-    const pose=gripStart?{radius:gripStart.radius+(finalRadius-gripStart.radius)*e,fold:gripStart.fold+(finalFold-gripStart.fold)*e}:null;
+    // Secondary flex peaks mid-flight and vanishes at both endpoints; no jump on release.
+    const physical=q.dir===-1?1-(from+(target-from)*e):from+(target-from)*e;
+    const flex=gripStart?q.w*(q.grip ? .012 : .075)*(q.material?.radius||1)*Math.pow(Math.sin(Math.PI*e),2)*remaining:0;
+    const pose=gripStart?{radius:gripStart.radius+(finalRadius-gripStart.radius)*e+flex,fold:gripStart.fold+(finalFold-gripStart.fold)*e-Math.PI*flex*physical,bend:gripStart.bend}:null;
     paint(from+(target-from)*e,pose);
     if(p<1)q.raf=requestAnimationFrame(frame);else{
       if(premium)quality=(frameCost>8||frameInterval>23)?Math.max(16,quality-4):(frameCost<3&&frameInterval<19)?Math.min(28,quality+2):quality;
@@ -431,7 +465,7 @@ document.addEventListener('click',e=>{
 function openLibrary(){cancelTurn();$('library').hidden=false;closePanel();document.body.classList.remove('immersive')}function closeLibrary(){$('library').hidden=true}function openPanel(mode){cancelTurn();panelMode=mode;panel.hidden=false;$('backdrop').hidden=false;document.body.classList.remove('immersive');if(mode==='settings')showSettings();else if(mode==='search')showSearch();else if(mode==='contents')showContents();else showMenu()}function closePanel(){panel.hidden=true;$('backdrop').hidden=true;panelMode='';activeSearch++}
 function row(label,ico,action,small=''){const b=document.createElement('button');b.className='panel-row';b.innerHTML=icon(ico);const s=document.createElement('span');s.textContent=label;b.append(s);if(small){const x=document.createElement('small');x.textContent=small;b.append(x)}b.onclick=action;return b}
 function showMenu(){$('panelTitle').textContent='Opciones de lectura';panelBody.replaceChildren(row('Contenido','list',()=>openPanel('contents')),row('Buscar en el libro','search',()=>openPanel('search')),row('Temas y configuraciones','sun',()=>openPanel('settings')),row(marks().includes(index)?'Quitar marcador':'Marcar página','bookmark',()=>{markPage();closePanel()}),row('Importar otro documento','upload',()=>{$('fileInput').click();closePanel()}))}
-function showSettings(){$('panelTitle').textContent='Temas y configuraciones';panelBody.innerHTML=`<div class="settings-top"><div class="seg"><button id="minus" class="smaller" aria-label="Reducir tamaño">A</button><button id="plus" class="larger" aria-label="Aumentar tamaño">A</button></div><div class="seg"><button id="modePage" aria-label="Pasar página">${icon('book')}</button><button id="modeScroll" aria-label="Desplazamiento vertical">${icon('list')}</button></div></div><div class="brightness">${icon('sun')}<input type="range" id="bright" min="0.25" max="1" step=".02" value="${prefs.brightness}" aria-label="Luminosidad">${icon('sun')}</div><div class="themes"></div><button class="custom" id="custom">⚙ Personalizar</button><div id="customArea" class="custom-area" hidden><label>Tipografía<select id="font"><option value="theme">Según el tema</option><option value="serif">Georgia</option><option value="sans">Sistema</option><option value="verdana">Verdana</option></select></label><label>Interlineado<input id="leading" type="range" min="1.2" max="2.1" step=".05" value="${prefs.leading}"></label><label>Márgenes<input id="margins" type="range" min="16" max="70" step="2" value="${prefs.margin||Math.round(Math.min(48,Math.max(23,stage.clientWidth*.067)))}"></label><section class="animation-settings"><strong>Animación de lectura</strong><label>Estilo<select id="turnAnimation"><option value="premium">Curvatura premium</option><option value="classic">Curvatura clásica</option><option value="slide">Deslizamiento</option><option value="none">Sin animación</option></select></label><label>Velocidad<select id="turnSpeed"><option value="slow">Suave</option><option value="natural">Natural</option><option value="fast">Rápida</option></select></label><label class="animation-check"><input id="turnShadows" type="checkbox">Sombras realistas</label><label class="animation-check"><input id="turnEdges" type="checkbox">Bordes del libro</label><label class="animation-check"><input id="turnSound" type="checkbox">Sonido de papel</label><label class="animation-check"><input id="turnHaptic" type="checkbox">Respuesta háptica (si es compatible)</label></section><button id="reset" class="pill">Restablecer ajustes</button></div>`;
+function showSettings(){$('panelTitle').textContent='Temas y configuraciones';panelBody.innerHTML=`<div class="settings-top"><div class="seg"><button id="minus" class="smaller" aria-label="Reducir tamaño">A</button><button id="plus" class="larger" aria-label="Aumentar tamaño">A</button></div><div class="seg"><button id="modePage" aria-label="Pasar página">${icon('book')}</button><button id="modeScroll" aria-label="Desplazamiento vertical">${icon('list')}</button></div></div><div class="brightness">${icon('sun')}<input type="range" id="bright" min="0.25" max="1" step=".02" value="${prefs.brightness}" aria-label="Luminosidad">${icon('sun')}</div><div class="themes"></div><button class="custom" id="custom">⚙ Personalizar</button><div id="customArea" class="custom-area" hidden><label>Tipografía<select id="font"><option value="theme">Según el tema</option><option value="serif">Georgia</option><option value="sans">Sistema</option><option value="verdana">Verdana</option></select></label><label>Interlineado<input id="leading" type="range" min="1.2" max="2.1" step=".05" value="${prefs.leading}"></label><label>Márgenes<input id="margins" type="range" min="16" max="70" step="2" value="${prefs.margin||Math.round(Math.min(48,Math.max(23,stage.clientWidth*.067)))}"></label><section class="animation-settings"><strong>Animación de lectura</strong><label>Estilo<select id="turnAnimation"><option value="premium">Curvatura premium</option><option value="classic">Curvatura clásica</option><option value="slide">Deslizamiento</option><option value="none">Sin animación</option></select></label><label>Material del papel<select id="paperMaterial"><option value="classic">Clásico</option><option value="thin">Fino y flexible</option><option value="aged">Antiguo</option><option value="thick">Grueso y rígido</option></select></label><label>Velocidad<select id="turnSpeed"><option value="slow">Suave</option><option value="natural">Natural</option><option value="fast">Rápida</option></select></label><label class="animation-check"><input id="turnShadows" type="checkbox">Sombras realistas</label><label class="animation-check"><input id="turnEdges" type="checkbox">Bordes del libro</label><label class="animation-check"><input id="turnSound" type="checkbox">Sonido de papel</label><label class="animation-check"><input id="turnHaptic" type="checkbox">Respuesta háptica (si es compatible)</label></section><button id="reset" class="pill">Restablecer ajustes</button></div>`;
  for(const [id,label,bg,ink] of themes){const b=document.createElement('button');b.className='theme'+(prefs.theme===id?' selected':'');b.style.setProperty('--themebg',bg);b.style.setProperty('--themeink',ink);b.innerHTML=`<b>Aa</b><span>${label}</span>`;b.setAttribute('aria-pressed',String(prefs.theme===id));b.onclick=async()=>{prefs.theme=id;applyPrefs();await repaginate();panelBody.querySelectorAll('.theme').forEach(x=>{const selected=x===b;x.classList.toggle('selected',selected);x.setAttribute('aria-pressed',String(selected))})};panelBody.querySelector('.themes').append(b)}
  const size=async step=>{
   if (doc.kind==='pdf') {
@@ -445,10 +479,10 @@ function showSettings(){$('panelTitle').textContent='Temas y configuraciones';pa
   applyPrefs();
   await repaginate();
  };
- $('minus').onclick=()=>size(-1);$('plus').onclick=()=>size(1);function modes(){ $('modePage').classList.toggle('active',prefs.mode==='page');$('modeScroll').classList.toggle('active',prefs.mode==='scroll')}modes();$('modePage').onclick=()=>{prefs.mode='page';applyPrefs();refreshMode();modes()};$('modeScroll').onclick=()=>{prefs.mode='scroll';applyPrefs();refreshMode();modes()};$('bright').oninput=e=>{prefs.brightness=Number(e.target.value);applyPrefs()};$('custom').onclick=()=>{$('customArea').hidden=!$('customArea').hidden};$('font').value=prefs.font;$('font').onchange=async e=>{prefs.font=e.target.value;applyPrefs();await repaginate()};$('leading').onchange=async e=>{prefs.leading=Number(e.target.value);applyPrefs();await repaginate()};$('margins').onchange=async e=>{prefs.margin=Number(e.target.value);applyPrefs();await repaginate()};$('turnAnimation').value=prefs.animation;$('turnSpeed').value=prefs.turnSpeed;for(const [id,key] of [['turnShadows','realShadows'],['turnEdges','bookEdges'],['turnSound','paperSound'],['turnHaptic','haptic']]){$(id).checked=!!prefs[key];$(id).onchange=e=>{prefs[key]=e.target.checked;if(key==='paperSound')unlockPaperSound();applyPrefs()}}$('turnAnimation').onchange=e=>{prefs.animation=e.target.value;applyPrefs()};$('turnSpeed').onchange=e=>{prefs.turnSpeed=e.target.value;applyPrefs()};$('reset').onclick=async()=>{prefs={...readingDefaults};applyPrefs();await repaginate();showSettings()};if(doc.kind==='pdf'){$('font').disabled=$('leading').disabled=$('margins').disabled=true;const p=document.createElement('p');p.className='empty';p.textContent='En PDF, A modifica el zoom. El texto y los márgenes originales no se reorganizan.';$('customArea').prepend(p)}}
+ $('minus').onclick=()=>size(-1);$('plus').onclick=()=>size(1);function modes(){ $('modePage').classList.toggle('active',prefs.mode==='page');$('modeScroll').classList.toggle('active',prefs.mode==='scroll')}modes();$('modePage').onclick=()=>{prefs.mode='page';applyPrefs();refreshMode();modes()};$('modeScroll').onclick=()=>{prefs.mode='scroll';applyPrefs();refreshMode();modes()};$('bright').oninput=e=>{prefs.brightness=Number(e.target.value);applyPrefs()};$('custom').onclick=()=>{$('customArea').hidden=!$('customArea').hidden};$('font').value=prefs.font;$('font').onchange=async e=>{prefs.font=e.target.value;applyPrefs();await repaginate()};$('leading').onchange=async e=>{prefs.leading=Number(e.target.value);applyPrefs();await repaginate()};$('margins').onchange=async e=>{prefs.margin=Number(e.target.value);applyPrefs();await repaginate()};$('turnAnimation').value=prefs.animation;$('turnSpeed').value=prefs.turnSpeed;$('paperMaterial').value=PAPER_MATERIALS[prefs.paperMaterial]?prefs.paperMaterial:'classic';$('paperMaterial').onchange=e=>{prefs.paperMaterial=e.target.value;applyPrefs()};for(const [id,key] of [['turnShadows','realShadows'],['turnEdges','bookEdges'],['turnSound','paperSound'],['turnHaptic','haptic']]){$(id).checked=!!prefs[key];$(id).onchange=e=>{prefs[key]=e.target.checked;if(key==='paperSound')unlockPaperSound();applyPrefs()}}$('turnAnimation').onchange=e=>{prefs.animation=e.target.value;applyPrefs()};$('turnSpeed').onchange=e=>{prefs.turnSpeed=e.target.value;applyPrefs()};$('reset').onclick=async()=>{prefs={...readingDefaults};applyPrefs();await repaginate();showSettings()};if(doc.kind==='pdf'){$('font').disabled=$('leading').disabled=$('margins').disabled=true;const p=document.createElement('p');p.className='empty';p.textContent='En PDF, A modifica el zoom. El texto y los márgenes originales no se reorganizan.';$('customArea').prepend(p)}}
 function showContents(tab='content'){$('panelTitle').textContent='Contenido';panelBody.innerHTML=`<div class="tabs"><button id="tabContent" class="${tab==='content'?'active':''}">Contenido</button><button id="tabMarks" class="${tab==='marks'?'active':''}">Marcadores</button></div><div id="contentList"></div>`;$('tabContent').onclick=()=>showContents('content');$('tabMarks').onclick=()=>showContents('marks');const list=$('contentList');const items=tab==='marks'?marks().filter(i=>i<pages.length).map(i=>({i,label:`Página ${i+1}`})):pages.map((p,i)=>({i,label:p.title||`Página ${i+1}`})).filter(x=>doc.kind==='pdf'||pages[x.i].title||x.i===0);if(!items.length){list.innerHTML='<div class="empty">Aún no tienes marcadores.</div>';return}for(const item of items)list.append(row(item.label,tab==='marks'?'bookmark':'book',()=>{go(item.i);closePanel()},String(item.i+1)));if(tab==='content'&&doc.kind!=='pdf'){const p=document.createElement('p');p.className='empty';p.textContent='También puedes ir a cualquier página con la barra inferior.';list.append(p)}}
 async function pdfText(i){const p=pages[i],d=pdf;if(p.text!==undefined)return p.text;try{const page=await d.getPage(i+1),t=await page.getTextContent();p.text=t.items.map(x=>x.str||'').join(' ')}catch{p.text=''}return p.text}
 function showSearch(){$('panelTitle').textContent='Buscar en el libro';panelBody.innerHTML='<input type="search" id="searchInput" class="searchbox" placeholder="Palabra o frase…" aria-label="Buscar"><div id="searchResults" class="empty">Escribe algo para buscar en el documento.</div>';const input=$('searchInput');input.oninput=async()=>{const q=input.value.trim().toLocaleLowerCase(),token=++activeSearch,results=$('searchResults');results.replaceChildren();if(!q){results.textContent='Escribe algo para buscar en el documento.';return}results.textContent='Buscando…';const hits=[];for(let i=0;i<pages.length;i++){if(token!==activeSearch||panelMode!=='search')return;const text=doc.kind==='pdf'?await pdfText(i):pages[i].text;if(token!==activeSearch)return;const at=text.toLocaleLowerCase().indexOf(q);if(at>=0)hits.push({i,snippet:text.slice(Math.max(0,at-48),at+q.length+65)});if(hits.length>=150)break}if(token!==activeSearch)return;results.replaceChildren();if(!hits.length){results.textContent='No se encontraron coincidencias. Los PDF escaneados sin texto requieren OCR.';return}const count=document.createElement('p');count.textContent=`${hits.length}${hits.length===150?'+':''} páginas con coincidencias`;results.append(count);for(const hit of hits){const b=document.createElement('button');b.className='result';const title=document.createElement('strong'),snip=document.createElement('small');title.textContent=`Página ${hit.i+1}`;snip.textContent=`…${hit.snippet}…`;b.append(title,snip);b.onclick=()=>{go(hit.i);closePanel()};results.append(b)}};input.focus()}
 async function importFile(file){if(!file)return;const ext=file.name.split('.').pop().toLowerCase();if(!['pdf','docx'].includes(ext)){toast('Selecciona un archivo PDF o DOCX.');return}if(file.size>100*1024*1024){toast('Esta versión admite archivos de hasta 100 MB.');return}const myLoad=++loadGen;busy('Abriendo documento…');let newPdf=null;try{const buffer=await file.arrayBuffer();let newDoc={id:`${file.name}:${file.size}:${file.lastModified}`,title:file.name.replace(/\.[^.]+$/,''),kind:ext,demo:false,html:''},newPages=[];if(ext==='pdf'){const lib=await import('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/pdf.min.mjs');lib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/pdf.worker.min.mjs';newPdf=await lib.getDocument({data:new Uint8Array(buffer),isEvalSupported:false}).promise;newPages=Array.from({length:newPdf.numPages},()=>({}));if(!newPages.length)throw Error('El documento no tiene páginas.')}else{await Promise.all([loadScript('https://cdn.jsdelivr.net/npm/mammoth@1.10.0/mammoth.browser.min.js',()=>!!window.mammoth),loadScript('https://cdn.jsdelivr.net/npm/dompurify@3.3.0/dist/purify.min.js',()=>!!window.DOMPurify)]);$('loadingText').textContent='Organizando texto e imágenes…';const result=await mammoth.convertToHtml({arrayBuffer:buffer});newDoc.html=DOMPurify.sanitize(result.value,{ALLOWED_TAGS:['p','h1','h2','h3','h4','h5','h6','strong','b','em','i','u','s','del','sub','sup','ul','ol','li','table','thead','tbody','tfoot','tr','td','th','img','br','a','blockquote','div','span','figure','figcaption','hr','pre','code'],ALLOWED_ATTR:['src','alt','title','colspan','rowspan','start'],FORBID_ATTR:['style','href'],ADD_DATA_URI_TAGS:['img']});const safe=document.createElement('div');safe.innerHTML=newDoc.html;safe.querySelectorAll('img').forEach(im=>{if(!/^data:image\/(png|jpeg|jpg|gif|webp|bmp);base64,/i.test(im.getAttribute('src')||''))im.removeAttribute('src')});newDoc.html=safe.innerHTML;newPages=await paginate(newDoc.html);if(result.messages.length)console.info('Avisos de conversión Word:',result.messages)}if(myLoad!==loadGen){newPdf?.destroy();return}cancelTurn();generation++;for(const p of pages)if(p.url)URL.revokeObjectURL(p.url);pdf?.destroy();pdf=newPdf;doc=newDoc;pages=newPages;index=Math.min(pages.length-1,positions[doc.id]?.index||0);refreshMode();closeLibrary();closePanel();toast(`${pages.length} páginas preparadas`)}catch(e){newPdf?.destroy();console.error(e);toast(`No se pudo abrir el documento. ${e.message||'Comprueba el formato y tu conexión.'}`)}finally{if(myLoad===loadGen)idle();$('fileInput').value=''}}
 $('fileInput').onchange=e=>importFile(e.target.files[0]);$('dropzone').onclick=()=>$('fileInput').click();for(const event of ['dragover','dragenter'])$('dropzone').addEventListener(event,e=>{e.preventDefault();$('dropzone').classList.add('drag')});$('dropzone').addEventListener('dragleave',()=>$('dropzone').classList.remove('drag'));$('dropzone').addEventListener('drop',e=>{e.preventDefault();$('dropzone').classList.remove('drag');importFile(e.dataTransfer.files[0])});$('homeBtn').onclick=openLibrary;$('resume').onclick=$('recentBtn').onclick=closeLibrary;$('settingsBtn').onclick=()=>openPanel('settings');$('moreBtn').onclick=()=>openPanel('menu');$('contentsBtn').onclick=()=>openPanel('contents');$('closePanel').onclick=$('backdrop').onclick=closePanel;$('bookmarkBtn').onclick=markPage;$('prev').onclick=()=>turn(-1);$('next').onclick=()=>turn(1);$('progress').oninput=e=>go(Number(e.target.value)-1);document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(!panel.hidden)closePanel();else if(!$('library').hidden)closeLibrary();return}if(!panel.hidden||!$('library').hidden||/INPUT|SELECT|TEXTAREA/.test(e.target.tagName))return;if(e.key==='ArrowRight'||e.key==='PageDown'){e.preventDefault();prefs.mode==='page'?turn(1):go(index+1)}if(e.key==='ArrowLeft'||e.key==='PageUp'){e.preventDefault();prefs.mode==='page'?turn(-1):go(index-1)}});window.addEventListener('resize',()=>{clearTimeout(resizeTimer);resizeTimer=setTimeout(()=>{setDimensions();repaginate()},160)});
-(async()=>{applyPrefs();pages=await paginate(doc.html);index=Math.min(pages.length-1,positions[doc.id]?.index||0);refreshMode();openLibrary()})();
+(async()=>{applyPrefs();pages=await paginate(doc.html);index=Math.min(pages.length-1,positions[doc.id]?.index||0);refreshMode();openLibrary();const prepare=()=>{if(!turning)for(let i=0;i<28;i++)acquireStrip(i)};if('requestIdleCallback' in window)requestIdleCallback(prepare,{timeout:1200});else setTimeout(prepare,120)})();

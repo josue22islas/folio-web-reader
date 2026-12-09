@@ -65,6 +65,15 @@ Después de desplegar, abre la URL que muestra Pages y comprueba que la bibliote
  
 ## Registro de cambios
 
+### 2026-12-09 · Real Paper Physics 2.0 — primera integración (v15)
+
+- Curvatura premium de radio variable: perfil continuo de flexión con tabla de integración reutilizable, mezcla gradual con la curvatura cilíndrica según inclinación y material. La inversa del mismo perfil mantiene el anclaje geométrico del dedo en el cono lateral permitido de 50°. Es una aproximación unidimensional mediante tiras, no una malla cónica 3D.
+- Estabilidad: distribución de tiras con índice de costura estable durante el agarre, reutilización del cálculo de bordes compartidos, preparación anticipada de contenedores y reutilización de la página visible para el avance. Capas de iluminación de color fijo con opacidad cuantizada; sombra dependiente de altura y lomo discreto.
+- Liberación desde la geometría exacta del último fotograma en ambos sentidos, flexión secundaria acotada que desaparece en los extremos, duración según el material. Mantiene retroceso horizontal inverso, cancelación, reducción de movimiento y límite lateral.
+- Aa → Personalizar → Animación de lectura → Material del papel: clásico, fino, antiguo y grueso. Cambia radio, perfil de flexión y tiempo de asentamiento, no el color del tema ni el contenido. Preferencia local persistente.
+- Se actualizan las versiones de JS/CSS y caché PWA; se conserva nombre, icono y datos existentes. Pendiente: malla cónica 3D/WebGL, recuperación de agarre durante el asentamiento, simulación de gravedad completa, pruebas visuales Safari/Android y medición real de FPS.
+
+
 ### 2026-12-09 · Cambio de nombre visible (v14)
 
 - La aplicación pasa a llamarse **Mi biblioteca** en el manifiesto PWA, título de Safari, biblioteca, pantalla de apertura, instalación y actualización. Se conservan el icono, URL, identificador del manifiesto, alcance, claves de almacenamiento y motor de lectura. Se actualiza la versión de la caché y de los recursos modificados.
