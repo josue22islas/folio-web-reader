@@ -59,7 +59,7 @@ Después de desplegar, abre la URL que muestra Pages y comprueba que la bibliote
 ## PWA instalable (v11)
  
 - Instala desde **Instalar Folio** en la biblioteca, o desde Safari → Compartir → Agregar a inicio → Abrir como app web (si aparece). Android: Chrome → menú → Instalar aplicación.
-- Icono de libro estático en la pantalla de inicio; animación de hoja dentro de Folio instalado. Respeta reducción de movimiento. Manifiesto standalone con rutas relativas para GitHub Pages.
+- Iconos vectoriales SVG de 192 y 512 px para el manifiesto. La carga binaria de PNG no se completó; pendiente añadir apple-touch-icon PNG de 180 px y verificar la apariencia del icono en iOS. Icono de libro estático en la pantalla de inicio cuando el navegador lo admite; animación de hoja dentro de Folio instalado. Respeta reducción de movimiento. Manifiesto standalone con rutas relativas para GitHub Pages.
 - Service worker: guarda interfaz y ejemplo tras primera carga en HTTPS; **Preparar sin conexión** descarga las dependencias PDF.js, worker, Mammoth y DOMPurify. La disponibilidad offline depende de conservar la caché; los archivos del usuario no se almacenan persistentemente y deben reimportarse. Actualizaciones no fuerzan recarga de un documento abierto.
 - Validación de sintaxis y referencias; instalación, ejecución sin red y animación en dispositivos físicos pendientes.
  
