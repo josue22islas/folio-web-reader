@@ -38,3 +38,8 @@ body:not(.pdf-zoomed) #stage .pdf-page{touch-action:none;overflow:hidden}
 .strip-shade.graded-paper>span{display:block}
 .paper-rear{background:var(--paper)}.paper-light{background:#fff}.paper-dark{background:#000}
 .book-edges[data-animation=premium] #stage.turning::before{content:'';position:absolute;z-index:4;inset:0 auto 0 0;width:7px;pointer-events:none;background:linear-gradient(90deg,rgba(0,0,0,.085),transparent)}
+
+/* Experimental GPU surface; original HTML remains the reading surface. */
+.paper-webgl{position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none}
+.mesh-snapshot.sheet{position:fixed!important;left:-20000px!important;top:0!important;right:auto!important;bottom:auto!important;visibility:hidden;pointer-events:none;z-index:-1}
+.renderer-note{font-size:11px;color:var(--muted);line-height:1.45}

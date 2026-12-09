@@ -65,6 +65,15 @@ Después de desplegar, abre la URL que muestra Pages y comprueba que la bibliote
  
 ## Registro de cambios
 
+### 2026-12-09 · Real Paper Physics 3.0 — WebGL experimental (v16)
+
+- Aa → Personalizar → Animación de lectura → Motor gráfico → WebGL (experimental). CSS permanece predeterminado y disponible como respaldo. La opción se conserva en preferencias locales.
+- `paper-webgl.js`: malla indexada continua, textura única por hoja, profundidad y sombreado interpolado GLSL. Reutiliza contexto, buffers y textura; niveles 24×40, 40×60 y 64×96 adaptados entre giros por intervalo de fotogramas. Resolución limitada. Proyección ortográfica y vértice de agarre incluido en la malla. Radio variable y ligera variación transversal del pliegue para aproximar una flexión cónica; no es una simulación física exacta.
+- Capturas anticipadas de hasta tres páginas: PDF por Canvas (temas con filtros no comprobados pasan a CSS); Word mediante copia de estilos calculados en SVG foreignObject, lectura de píxeles y rechazo de capturas vacías/contaminadas o contenido complejo. Safari puede rechazar este método, por lo que Word puede seguir usando CSS. No se envían documentos a servicios externos. El HTML original se conserva durante la lectura; no se sustituye contenido ni se cambia paginación.
+- Si falta una textura, WebGL no está disponible, falla la inicialización o se pierde el contexto, se utiliza CSS. Se mantiene el anclaje, límite lateral de 50°, retroceso horizontal inverso, materiales, reducción de movimiento, sombras y PWA. Sombras proyectadas siguen usando el gradiente existente, no mapas de sombras 3D.
+- Validación automatizada de sintaxis, malla, índices, coordenadas de agarre y extremos geométricos. Pendiente: compilación real de shaders, validación visual de capturas Word/PDF, medición de FPS y pruebas Safari/iPhone/Android. No se garantiza eliminación de todos los artefactos. Gravedad completa, nueva toma durante la liberación y texturas Word de fidelidad exacta permanecen pendientes.
+
+
 ### 2026-12-09 · Real Paper Physics 2.0 — primera integración (v15)
 
 - Curvatura premium de radio variable: perfil continuo de flexión con tabla de integración reutilizable, mezcla gradual con la curvatura cilíndrica según inclinación y material. La inversa del mismo perfil mantiene el anclaje geométrico del dedo en el cono lateral permitido de 50°. Es una aproximación unidimensional mediante tiras, no una malla cónica 3D.
