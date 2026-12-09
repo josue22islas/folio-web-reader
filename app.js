@@ -71,14 +71,14 @@ function layoutStrips(q,axis){
     f.content.style.transform='matrix('+[nx,tx,ny,ty,-a,-v0].join(',')+')';
   }
 }
-function beginTurn(dir,vertical=.5){
+function beginTurn(dir,vertical=.5,freeTilt=false){
   if(turning||prefs.mode!=='page'||!pages[index+dir])return false;
   if(doc.kind==='pdf'&&!pages[index+dir].url&&!pages[index+dir].error){ensurePdf(index+dir);return false}
   const w=stage.clientWidth,h=stage.clientHeight;if(!w||!h)return false;
   const reverse=dir===-1,mode=animationMode();
   const axis=curlAxis(w,h,1,reverse ? .5 : vertical);
   const movingIndex=reverse?index-1:index,baseIndex=reverse?index:index+1;
-  const q={dir,vertical,w,h,mode,...axis,fragments:[],t:0,raf:0,dragRaf:0,velocity:0,pressure:0,settling:false,pending:null};
+  const q={dir,vertical,w,h,mode,freeTilt:dir===1&&mode==='premium'&&freeTilt,...axis,fragments:[],t:0,raf:0,dragRaf:0,velocity:0,pressure:0,settling:false,pending:null};
   turning=q;
   if(mode==='none')return true;
   renderPage(behind,baseIndex);curl.replaceChildren();
@@ -138,11 +138,23 @@ function paint(progress){
   frameCost=frameCost?frameCost*.9+cost*.1:cost;
 }
 function dragDistance(dx,dy,q){return (q.dir===-1?1:-1)*(dx*q.nx+dy*q.ny)}
+// Signed angle from the entire drag: a center grip can roll toward either corner.
+function freeDragTilt(dx,dy){
+  const vertical=Math.sign(dy)*Math.max(0,Math.abs(dy)-7);
+  return clamp(-Math.atan2(vertical,Math.max(0,-dx)+18),-Math.PI*13/36,Math.PI*13/36);
+}
+function freeEdgeIntent(dx,dy){
+  return dx<=2&&Math.hypot(dx,dy)>9&&(dx<-7||Math.abs(dy)>12);
+}
 function flushDrag(q){
   if(turning!==q||!q.pending)return;
   const {dx,dy,velocity}=q.pending;q.pending=null;
   q.velocity=velocity;
-  if(q.mode==='premium'&&q.dir===1&&q.vertical!==.5){
+  if(q.freeTilt){
+    const target=freeDragTilt(dx,dy),tilt=q.tilt+(target-q.tilt)*.65;
+    const next=Math.abs(target-tilt)<.018?target:tilt;
+    if(Math.abs(next-q.tilt)>.006||next===0&&q.tilt!==0)layoutStrips(q,curlAxis(q.w,q.h,1,.5,next));
+  }else if(q.mode==='premium'&&q.dir===1&&q.vertical!==.5){
     const sign=q.vertical<.5?-1:1;
     const target=sign*clamp(Math.atan2(Math.max(0,-sign*dy)+14,Math.max(0,-dx)+14),Math.PI/9,Math.PI*13/36);
     const tilt=q.tilt+(target-q.tilt)*.42;
@@ -234,7 +246,7 @@ function cornerIntent(x,y){
 function gestureDistance(dx,dy,q){
   return dragDistance(dx,dy,q);
 }
-function dragScale(q){return Math.min(q.span,q.w*(Math.abs(q.ny)>.3?1.25:1))}
+function dragScale(q){return Math.min(q.span,q.w*(q.freeTilt?1+.25*Math.min(1,Math.abs(q.ny)/.7):Math.abs(q.ny)>.3?1.25:1))}
 function startGesture(x,y,id,target,button=0){
   if(turning?.settling&&turning.commitTarget&&turning.t>.90){const q=turning;turnQueue.length=0;completeTurn(q,true)}
   if(button!==0||turning||gesture||prefs.mode!=='page'||!$('library').hidden||!panel.hidden||!$('loading').hidden)return false;
@@ -242,13 +254,14 @@ function startGesture(x,y,id,target,button=0){
   if(u<0||u>1||v<0||v>1||!target.closest)return false;
   const chrome=!!target.closest('#toolbar,#footer');
   const corner=cornerIntent(u,v);
+  const freeTilt=u>=.75&&!corner&&animationMode()==='premium';
   const leftCorner=u<=.25&&(v<=.24||v>=.76);
   if(!stage.contains(target)&&!(chrome&&(corner||leftCorner)))return false;
   if(target.closest('input,select,textarea,.oversize')||(doc.kind==='pdf'&&prefs.pdfzoom>1&&target.closest('.pdf-page')))return false;
-  gesture={x,y,vertical:corner?(v<.5?0:1):.5,corner,chrome,time:performance.now(),lastX:x,lastY:y,lastTime:performance.now(),velocity:0,dir:0,id,preview:false,moved:false};
+  gesture={x,y,vertical:corner?(v<.5?0:1):.5,corner,freeTilt,chrome,time:performance.now(),lastX:x,lastY:y,lastTime:performance.now(),velocity:0,dir:0,id,preview:false,moved:false};
   unlockPaperSound();
-  if(corner&&!chrome&&animationMode()==='premium'){
-    const g=gesture;previewTimer=setTimeout(()=>{if(gesture===g&&!g.moved&&!turning&&beginTurn(1,g.vertical)){g.dir=1;g.preview=true;paint(.075)}},280);
+  if((corner||freeTilt)&&!chrome&&animationMode()==='premium'){
+    const g=gesture;previewTimer=setTimeout(()=>{if(gesture===g&&!g.moved&&!turning&&beginTurn(1,g.vertical,g.freeTilt)){g.dir=1;g.preview=true;paint(.075)}},280);
   }
   return true;
 }
@@ -260,13 +273,14 @@ function moveGesture(x,y,id){
   const dt=Math.max(8,now-g.lastTime),v=dragDistance(x-g.lastX,y-g.lastY,axis)/dt;
   g.velocity=g.velocity*.45+v*.55;g.lastX=x;g.lastY=y;g.lastTime=now;
   if(!g.dir){
-    // Only right corners accept a vertical or diagonal pull to advance.
+    // Right corners and the middle of the right edge can initiate an oblique forward pull.
     let dir=0;
     if(g.corner){
       const axis=curlAxis(stage.clientWidth,stage.clientHeight,g.corner,g.vertical);
       if(gestureDistance(dx,dy,axis)>7&&Math.hypot(dx,dy)>9)dir=g.corner;
-    }else if(Math.abs(dx)>9&&Math.abs(dx)>Math.abs(dy)*.7&&(!g.chrome||dx>0))dir=dx<0?1:-1;
-    if(dir&&beginTurn(dir,g.vertical))g.dir=dir;
+    }else if(g.freeTilt&&freeEdgeIntent(dx,dy))dir=1;
+    else if(Math.abs(dx)>9&&Math.abs(dx)>Math.abs(dy)*.7&&(!g.chrome||dx>0))dir=dx<0?1:-1;
+    if(dir&&beginTurn(dir,g.vertical,g.freeTilt))g.dir=dir;
   }
   if(g.dir&&turning){if(!g.preview||g.moved)queueDrag(dx,dy,g.velocity);return true}
   return false;

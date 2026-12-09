@@ -57,6 +57,15 @@ Después de desplegar, abre la URL que muestra Pages y comprueba que la bibliote
 
 ## Registro de cambios
 
+### 2026-12-09 · Curvatura libre desde el centro del borde derecho (v6)
+
+- En curvatura premium, la zona central del 25% derecho de la hoja permite iniciar el avance con arrastre horizontal, diagonal o vertical hacia arriba/abajo. Se mantiene la detección especial de las esquinas derechas.
+- El ángulo del pliegue se calcula de forma continua a partir de la trayectoria desde el punto de agarre: de horizontal a inclinación negativa o positiva, hasta 65°, con zona neutra de 7 px y suavizado. Es posible cambiar de diagonal en el mismo gesto y volver al giro recto sin soltar.
+- Se ajusta de forma continua la distancia de referencia del gesto en el modo libre para evitar saltos al atravesar el ángulo medio; se conserva la proyección, la cancelación, el radio flexible y la finalización con inercia. Mantener pulsado el centro derecho también permite previsualizar la hoja en modo premium.
+- El retroceso sigue siendo exclusivamente horizontal e inverso. No se cambia el comportamiento de las esquinas izquierdas, ni PDF/DOCX, ni los modos clásica/deslizamiento/sin animación.
+- Se versiona JavaScript. Validación automatizada de sintaxis y lógica de activación, cambio de signo, zona neutra, límites, reconstrucción de tiras, retorno y retroceso. Pendiente comprobar la sensación táctil y la geometría visual en Safari/iPhone y documentos reales.
+
+
 ### 2026-12-09 · Folio Premium Page Curl Engine (v5)
 
 - Motor premium predeterminado: ángulo variable limitado a las esquinas derechas al avanzar; radio flexible, resistencia cerca del final, velocidad de suelta, asentamiento amortiguado y cancelación. Retroceso horizontal reproduce la hoja anterior en tiempo inverso.
