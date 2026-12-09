@@ -1,2 +1,68 @@
-# folio-web-reader
-Folio v0.1 · Lector web de PDF y DOCX con animación de cambio de página.
+# Folio — lector web de PDF y DOCX (v0.1)
+
+Prototipo inspirado en la grabación de la interfaz de lectura enviada por el usuario. Código original HTML, CSS y JavaScript, sin servidor de procesamiento de documentos.
+
+## Inicio rápido en Windows
+
+1. Extrae el ZIP en una carpeta.
+2. Abre una terminal en la carpeta `folio-web`.
+3. Ejecuta `py -m http.server 8000` (Python 3). Alternativa: `php -S localhost:8000` si tienes PHP disponible.
+4. Abre `http://localhost:8000` en Chrome, Edge o Safari. Puedes usar también Live Server de VS Code o colocar los archivos en `htdocs/folio-web` de XAMPP.
+5. Selecciona Importar documento para cargar un PDF o DOCX, o Volver a leer para ver el cuaderno de demostración.
+
+La versión HTML de archivo único tiene el mismo código integrado. Es posible abrir la muestra directamente en un navegador; para la importación se recomienda HTTP local o HTTPS. Para acceder desde un teléfono, despliega la carpeta en un servidor estático HTTPS o usa tu servidor de desarrollo en la red local.
+
+## Implementación
+
+- `index.html`: biblioteca, lector, diálogos, controles e iconos SVG.
+- `style.css`: diseño adaptable, temas, panel inferior y superficies de papel.
+- `app.js`: importación, paginación, animación interactiva de papel curvado por segmentos, navegación, búsqueda, marcadores y preferencias.
+- PDF.js 4.10.38: render de páginas bajo demanda; búsqueda mediante texto extraído; imágenes originales forman parte de la página.
+- Mammoth 1.10.0: convierte Word a HTML semántico, con imágenes embebidas.
+- DOMPurify 3.3.0: sanea el HTML importado. Se bloquean enlaces externos, estilos importados e imágenes remotas para evitar solicitudes externas desde el documento.
+
+Las tres bibliotecas externas se descargan desde CDN cuando se importa un documento. Se necesita conexión para descargarlas. No se envía el archivo a esos CDN. No hay backend ni cuentas. El ejemplo incluido funciona sin descargar bibliotecas externas.
+
+## Uso
+
+- Desliza horizontalmente para pasar de página; toca el centro para ocultar/mostrar herramientas. También funcionan las flechas del teclado y los bordes de la página.
+- `Aa`: seis temas, tamaño de letra (Word) o zoom (PDF), luminosidad visual, tipografía, interlineado, márgenes y modo vertical.
+- Marcador: guarda o elimina la página actual. Menú de contenido: capítulos y marcadores.
+- Barra inferior: salto a una página; menú de tres puntos: búsqueda e importación.
+- Preferencias y números de página se guardan localmente cuando el navegador admite localStorage. Los archivos no se guardan permanentemente: vuelve a importar el mismo archivo para recuperar su progreso.
+
+## Alcance y limitaciones
+
+- PDF conserva su composición y no tiene reflujo de texto. Los filtros de tema cambian visualmente la página, incluidas sus fotografías; no editan el PDF. Los PDF escaneados se ven, pero no se pueden buscar sin una capa de texto u OCR.
+- Word se reorganiza en páginas según el tamaño de pantalla. Conserva texto, formato semántico básico, imágenes ráster compatibles, listas y tablas sencillas. No reproduce con exactitud las fuentes, posiciones absolutas, gráficos de Word, cuadros de texto, ecuaciones, encabezados ni pies de página complejos. Las tablas largas se dividen y los bloques demasiado grandes tienen desplazamiento interno.
+- Los marcadores de Word están asociados al número de página; el cambio de tipografía o pantalla puede cambiar su correspondencia con el texto.
+- La animación es una aproximación web de la curvatura observada en el video, no el motor nativo de Apple. No garantiza el mismo rendimiento en todos los teléfonos.
+- Límite de importación de 100 MB; los documentos grandes pueden requerir tiempo y memoria. La biblioteca mantiene un solo documento activo.
+- Pendiente: almacenamiento de biblioteca con IndexedDB, reanudar archivos sin reimportar, OCR opcional, marcadores por posición semántica, pruebas en iOS/Android reales y empaquetado local de dependencias para uso sin conexión.
+
+## Validación realizada
+
+- Validación original: sintaxis JavaScript con Node. Pruebas de interfaz en Chromium a 390 × 844 con la muestra, arrastre, tema, tamaño de letra, marcador y búsqueda.
+- Validación para Pages: Chromium 131 a 390 × 844 con la aplicación servida bajo `/folio-web-reader/`. Se importaron por el selector de archivos un PDF de dos páginas y un DOCX de varias páginas. Ambos contenían una imagen PNG de prueba. Se comprobó la decodificación y el color de la imagen visible en ambos formatos, la curvatura al arrastrar la muestra y el avance animado por teclado en los documentos importados.
+- Los CDN devolvieron HTTP 200 al descargar las cuatro dependencias exactas. Se sirvieron esas copias al navegador de prueba porque este no confiaba en el certificado del proxy del entorno. Queda pendiente repetir la prueba en GitHub Pages con la carga directa de las dependencias.
+
+## GitHub Pages
+
+El sitio se sirve directamente desde los archivos estáticos del repositorio. En **Settings → Pages → Build and deployment**, selecciona **Deploy from a branch**, la rama **main** y la carpeta **/(root)**. El archivo `.nojekyll` permite publicar los archivos tal como están y las rutas relativas de `index.html` funcionan bajo `/folio-web-reader/`.
+
+Después de desplegar, abre la URL que muestra Pages y comprueba que la biblioteca muestre el ejemplo. Importa un PDF de varias páginas con una imagen y un DOCX con una imagen insertada. Verifica que ambos muestren contenido e imágenes, y que se pueda avanzar y volver usando un arrastre horizontal o las flechas.
+
+## Registro de cambios
+
+### 2026-12-09 · Preparación de Folio v0.1 para Pages
+
+- Se conservó el código fuente del paquete original y su iniciador de Windows.
+- Se añadió `.nojekyll` y se documentó la publicación estática desde `main` y la comprobación posterior al despliegue.
+- Se registraron las pruebas de importación, imágenes y cambio de página.
+- En cada modificación, actualiza las secciones afectadas de este README y deja constancia de los cambios y las pruebas ejecutadas.
+
+## Referencias de dependencias
+
+- https://mozilla.github.io/pdf.js/
+- https://github.com/mwilliamson/mammoth.js
+- https://github.com/cure53/DOMPurify
