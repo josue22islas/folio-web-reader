@@ -37,8 +37,8 @@ async function repaginate(){cancelTurn();if(doc.kind==='pdf'){refreshMode();retu
 // Cylindrical paper curl in an oriented basis: horizontal or diagonal from either corner.
 const STRIPS=28;
 function curlAxis(w,h,dir,vertical){
-  // A corner has a clearly diagonal fold, not just a slight horizontal shear.
-  const offset=Math.max(-1,Math.min(1,(vertical-.5)*2));
+  // Only forward page turns may use a diagonal corner fold.
+  const offset=dir===1?Math.max(-1,Math.min(1,(vertical-.5)*2)):0;
   const magnitude=Math.abs(offset)>=.48?1:Math.max(0,(Math.abs(offset)-.16)/.32);
   const tilt=Math.sign(offset)*magnitude*Math.PI/4;
   const nx=dir*Math.cos(tilt),ny=Math.sin(tilt),tx=-ny,ty=nx;
@@ -95,7 +95,6 @@ function turn(dir,vertical=.5){if(matchMedia('(prefers-reduced-motion: reduce)')
 let gesture=null,suppressClickUntil=0;
 function cornerIntent(x,y){
   if(y>.24&&y<.76)return 0;
-  if(x<=.25)return -1;
   if(x>=.75)return 1;
   return 0;
 }
@@ -109,21 +108,22 @@ function startGesture(x,y,id,target,button=0){
   if(u<0||u>1||v<0||v>1||!target.closest)return false;
   const chrome=!!target.closest('#toolbar,#footer');
   const corner=cornerIntent(u,v);
-  if(!stage.contains(target)&&!(chrome&&corner))return false;
+  const leftCorner=u<=.25&&(v<=.24||v>=.76);
+  if(!stage.contains(target)&&!(chrome&&(corner||leftCorner)))return false;
   if(target.closest('input,select,textarea,.oversize')||(doc.kind==='pdf'&&prefs.pdfzoom>1&&target.closest('.pdf-page')))return false;
-  gesture={x,y,vertical:corner?(v<.5?0:1):v,corner,chrome,time:performance.now(),dir:0,id};
+  gesture={x,y,vertical:corner?(v<.5?0:1):.5,corner,chrome,time:performance.now(),dir:0,id};
   return true;
 }
 function moveGesture(x,y,id){
   if(!gesture||gesture.id!==id)return false;
   const g=gesture,dx=x-g.x,dy=y-g.y;
   if(!g.dir){
-    // At corners the side selects the page direction; a vertical or diagonal pull is valid.
+    // Only right corners accept a vertical or diagonal pull to advance.
     let dir=0;
     if(g.corner){
       const axis=curlAxis(stage.clientWidth,stage.clientHeight,g.corner,g.vertical);
       if(gestureDistance(dx,dy,axis)>7&&Math.hypot(dx,dy)>9)dir=g.corner;
-    }else if(Math.abs(dx)>9&&Math.abs(dx)>Math.abs(dy)*.7)dir=dx<0?1:-1;
+    }else if(Math.abs(dx)>9&&Math.abs(dx)>Math.abs(dy)*.7&&(!g.chrome||dx>0))dir=dx<0?1:-1;
     if(dir&&beginTurn(dir,g.vertical))g.dir=dir;
   }
   if(g.dir&&turning){paint(Math.max(0,Math.min(.98,gestureDistance(dx,dy,turning)/dragScale(turning)*1.18)));return true}
@@ -141,7 +141,7 @@ function endGesture(x,y,id,cancel=false){
   }
   if(cancel||g.chrome||Math.abs(dx)>12||Math.abs(dy)>12)return false;
   const xRatio=(x-stage.getBoundingClientRect().left)/stage.clientWidth;
-  if(xRatio<.17)turn(-1,g.vertical);else if(xRatio>.83)turn(1,g.vertical);else document.body.classList.toggle('immersive');
+  if(xRatio<.17)turn(-1);else if(xRatio>.83)turn(1,g.vertical);else document.body.classList.toggle('immersive');
   return true;
 }
 if(window.PointerEvent){

@@ -57,6 +57,14 @@ Después de desplegar, abre la URL que muestra Pages y comprueba que la bibliote
 
 ## Registro de cambios
 
+### 2026-12-09 · Curvatura diagonal solo al avanzar (v3)
+
+- Por solicitud del usuario, el doblez diagonal y la activación mediante arrastre vertical se limitan a las esquinas superior e inferior derechas, para avanzar.
+- Retroceder conserva el giro horizontal original desde cualquier altura, incluidos los gestos horizontales desde las esquinas izquierdas. El arrastre puramente vertical a la izquierda ya no inicia un cambio de página. El giro desde el centro continúa siendo horizontal.
+- Se actualiza la versión de JavaScript en `index.html` para invalidar la caché. Sin cambios al procesamiento de documentos ni a los temas.
+- Validación lógica: comprobación de zonas de activación y del eje de giro en ambos sentidos. Pendiente prueba táctil en dispositivo y publicación de Pages.
+
+
 ### 2026-12-09 · Corrección del gesto de esquina (v2)
 
 - Las cuatro esquinas seleccionan el sentido según el borde de origen y aceptan arrastres verticales hacia el centro o diagonales; no se exige desplazamiento horizontal mínimo en estas zonas. El eje se inclina hasta 45° y se conserva el giro horizontal en el centro.
