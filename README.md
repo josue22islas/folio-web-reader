@@ -1,8 +1,8 @@
-# Folio — lector web de PDF y DOCX (v0.1)
+# Mi biblioteca — lector web de PDF y DOCX (v0.1)
 
 Prototipo inspirado en la grabación de la interfaz de lectura enviada por el usuario. Código original HTML, CSS y JavaScript, sin servidor de procesamiento de documentos.
 
-[Abrir Folio en GitHub Pages](https://josue22islas.github.io/folio-web-reader/)
+[Abrir Mi biblioteca en GitHub Pages](https://josue22islas.github.io/folio-web-reader/)
 
 ## Inicio rápido en Windows
 
@@ -58,12 +58,18 @@ Después de desplegar, abre la URL que muestra Pages y comprueba que la bibliote
 
 ## PWA instalable (v11)
  
-- Instala desde **Instalar Folio** en la biblioteca, o desde Safari → Compartir → Agregar a inicio → Abrir como app web (si aparece). Android: Chrome → menú → Instalar aplicación.
+- Instala desde **Instalar Mi biblioteca** en la biblioteca, o desde Safari → Compartir → Agregar a inicio → Abrir como app web (si aparece). Android: Chrome → menú → Instalar aplicación.
 - Iconos vectoriales SVG de 192 y 512 px para el manifiesto. La carga binaria de PNG no se completó; pendiente añadir apple-touch-icon PNG de 180 px y verificar la apariencia del icono en iOS. Icono de libro estático en la pantalla de inicio cuando el navegador lo admite; animación de hoja dentro de Folio instalado. Respeta reducción de movimiento. Manifiesto standalone con rutas relativas para GitHub Pages.
 - Service worker: guarda interfaz y ejemplo tras primera carga en HTTPS; **Preparar sin conexión** descarga las dependencias PDF.js, worker, Mammoth y DOMPurify. La disponibilidad offline depende de conservar la caché; los archivos del usuario no se almacenan persistentemente y deben reimportarse. Actualizaciones no fuerzan recarga de un documento abierto.
 - Validación de sintaxis y referencias; instalación, ejecución sin red y animación en dispositivos físicos pendientes.
  
 ## Registro de cambios
+
+### 2026-12-09 · Cambio de nombre visible (v14)
+
+- La aplicación pasa a llamarse **Mi biblioteca** en el manifiesto PWA, título de Safari, biblioteca, pantalla de apertura, instalación y actualización. Se conservan el icono, URL, identificador del manifiesto, alcance, claves de almacenamiento y motor de lectura. Se actualiza la versión de la caché y de los recursos modificados.
+- Las instalaciones existentes pueden conservar el nombre anterior; para obtener el nombre nuevo puede ser necesario volver a agregar la app. Guardar los datos locales importantes antes de eliminar una instalación.
+
 
 ### 2026-12-09 · Icono de inicio iOS (v12)
 

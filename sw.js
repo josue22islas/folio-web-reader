@@ -1,7 +1,7 @@
 'use strict';
-const VERSION='20261209-pwa-icons-v13',PREFIX='folio-shell-',SHELL=PREFIX+VERSION,LIBS='folio-libs-v1';
+const VERSION='20261209-library-v14',PREFIX='folio-shell-',SHELL=PREFIX+VERSION,LIBS='folio-libs-v1';
 const scope=new URL('./',self.location.href),url=p=>new URL(p,scope).href;
-const ASSETS=['index.html','app.js?v=20261209-responsive-type-v10','style.css?v=20261209-pwa-v11','pwa.js?v=20261209-pwa-v11','manifest.webmanifest?v=13','apple-touch-icon.png?v=13','apple-touch-icon.png','icons/folio.svg','icons/folio-192.svg','icons/folio-512.svg'].map(url);
+const ASSETS=['index.html','app.js?v=20261209-responsive-type-v10','style.css?v=20261209-pwa-v11','pwa.js?v=20261209-library-v14','manifest.webmanifest?v=14','apple-touch-icon.png?v=13','apple-touch-icon.png','icons/folio.svg','icons/folio-192.svg','icons/folio-512.svg'].map(url);
 const LIBRARY=['https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/pdf.min.mjs','https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/pdf.worker.min.mjs','https://cdn.jsdelivr.net/npm/mammoth@1.10.0/mammoth.browser.min.js','https://cdn.jsdelivr.net/npm/dompurify@3.3.0/dist/purify.min.js'];
 self.addEventListener('install',e=>e.waitUntil(caches.open(SHELL).then(c=>c.addAll(ASSETS.map(u=>new Request(u,{cache:'reload'}))))));
 self.addEventListener('activate',e=>e.waitUntil((async()=>{for(const key of await caches.keys())if(key.startsWith(PREFIX)&&key!==SHELL)await caches.delete(key);await self.clients.claim()})()));

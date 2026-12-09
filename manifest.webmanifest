@@ -1,7 +1,7 @@
 {
   "id": "./",
-  "name": "Folio · Tu biblioteca digital",
-  "short_name": "Folio",
+  "name": "Mi biblioteca",
+  "short_name": "Mi biblioteca",
   "description": "Lector de PDF y Word con curvatura de papel interactiva.",
   "lang": "es",
   "start_url": "./",

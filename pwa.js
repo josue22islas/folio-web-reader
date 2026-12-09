@@ -8,11 +8,11 @@
  install.hidden=standalone;
  if(standalone&&!matchMedia('(prefers-reduced-motion: reduce)').matches){splash.hidden=false;setTimeout(()=>splash.hidden=true,1100)}
  window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();prompt=e;install.hidden=standalone});
- window.addEventListener('appinstalled',()=>{prompt=null;install.hidden=true;say('Folio está instalado.')});
+ window.addEventListener('appinstalled',()=>{prompt=null;install.hidden=true;say('Mi biblioteca está instalada.')});
  install.onclick=async()=>{if(prompt){const p=prompt;prompt=null;try{await p.prompt();if((await p.userChoice).outcome==='accepted')install.hidden=true;return}catch{}}say(ios?'Safari: Compartir → Agregar a inicio → Abrir como app web (si aparece) → Agregar.':'Chrome: menú ⋮ → Instalar aplicación o Agregar a pantalla principal.')};
  if(!('serviceWorker' in navigator)||!window.isSecureContext){offline.hidden=true;return}
  navigator.serviceWorker.addEventListener('controllerchange',()=>{if(reloading)location.reload()});
  navigator.serviceWorker.register('./sw.js',{scope:'./',updateViaCache:'none'}).then(reg=>{registration=reg;const offer=()=>{if(reg.waiting&&navigator.serviceWorker.controller)update.hidden=false};offer();reg.addEventListener('updatefound',()=>{reg.installing?.addEventListener('statechange',offer)});reg.update().catch(()=>{})}).catch(()=>say('No se pudo activar el modo sin conexión.'));
- update.onclick=()=>{if(registration?.waiting&&confirm('Actualizar Folio cerrará el documento abierto. Podrás importarlo de nuevo. ¿Actualizar?')){reloading=true;registration.waiting.postMessage({type:'SKIP_WAITING'})}};
+ update.onclick=()=>{if(registration?.waiting&&confirm('Actualizar Mi biblioteca cerrará el documento abierto. Podrás importarlo de nuevo. ¿Actualizar?')){reloading=true;registration.waiting.postMessage({type:'SKIP_WAITING'})}};
  offline.onclick=async()=>{offline.disabled=true;say('Preparando PDF y Word sin conexión…');try{const reg=await Promise.race([navigator.serviceWorker.ready,new Promise((_,reject)=>setTimeout(()=>reject(Error('timeout')),10000))]);const result=await new Promise((resolve,reject)=>{const ch=new MessageChannel(),timer=setTimeout(()=>{ch.port1.close();reject(Error('timeout'))},16000);ch.port1.onmessage=e=>{clearTimeout(timer);ch.port1.close();resolve(e.data)};reg.active.postMessage({type:'PREPARE_OFFLINE'},[ch.port2])});say(result.ok?'Bibliotecas guardadas. Puedes volver a importar documentos sin internet mientras se conserve la caché.':'Se guardaron '+result.count+' de 4 bibliotecas. Reintenta con conexión.')}catch{say('No se completó la preparación. Reintenta con internet.')}finally{offline.disabled=false}};
 })();
