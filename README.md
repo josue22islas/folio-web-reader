@@ -57,6 +57,16 @@ Después de desplegar, abre la URL que muestra Pages y comprueba que la bibliote
 
 ## Registro de cambios
 
+### 2026-12-09 · Folio Premium Page Curl Engine (v5)
+
+- Motor premium predeterminado: ángulo variable limitado a las esquinas derechas al avanzar; radio flexible, resistencia cerca del final, velocidad de suelta, asentamiento amortiguado y cancelación. Retroceso horizontal reproduce la hoja anterior en tiempo inverso.
+- Sombra de contacto/proyección, reflejo sutil y reverso semitransparente con papel adaptado al tema; borde de hojas opcional. Aproximación por tiras CSS, no simulación física 3D exacta.
+- Mantener la esquina derecha pulsada 280 ms en modo inmersivo o zona libre de controles inicia una previsualización; soltar sin arrastrar cancela. Cola limitada a dos giros consecutivos de botones/teclado; al final de un giro comprometido se puede iniciar otro gesto.
+- Se reutilizan hasta 28 contenedores de tiras, se clona una plantilla por giro, se liberan los nodos de contenido al terminar y se agrupan movimientos en requestAnimationFrame. Calidad premium adaptativa de 16–28 tiras según tiempo de CPU medido; no equivale a una medición de FPS/GPU. PDF precarga páginas vecinas y no inicia una transición si el destino aún está pendiente.
+- En Aa → Personalizar → Animación de lectura: premium, clásica, deslizamiento o ninguna; velocidad suave/natural/rápida; sombras, bordes, sonido de papel sintetizado (apagado por defecto) y háptica (si existe navigator.vibrate). Preferencias locales y respeto de reducción de movimiento del sistema.
+- Se versionan JavaScript y CSS. Se mantienen importación, paginación, imágenes, temas y controles existentes. Pendiente medición real de fluidez, pruebas táctiles Safari/Android y validación de PDF/DOCX en navegador.
+
+
 ### 2026-12-09 · Retroceso como desenrollado inverso (v4)
 
 - Al avanzar se conserva la hoja actual como superficie móvil y la siguiente debajo; al retroceder, la hoja anterior es la superficie móvil y la actual permanece debajo hasta quedar cubierta.

@@ -14,3 +14,13 @@
 body:not(.pdf-zoomed) #stage .pdf-page{touch-action:none;overflow:hidden}
 #stage:has(#front .oversize){touch-action:none}
 #stage .oversize{touch-action:pan-y}
+
+/* Premium page curl: bounded layer pool, realistic paper edge and controls. */
+.strip{contain:layout paint;will-change:transform;backface-visibility:visible}
+.strip .page-copy{transform-origin:0 0}
+.strip-shade{pointer-events:none}
+.book-edges[data-animation=premium] #stage.has-next:not(.turning)::after{content:'';position:absolute;right:0;top:0;bottom:0;width:var(--book-edge,3px);z-index:4;pointer-events:none;background:repeating-linear-gradient(90deg,color-mix(in srgb,var(--ink) 12%,var(--paper)) 0 1px,var(--paper) 1px 2px);opacity:.65}
+.animation-settings{display:grid;gap:12px;border-top:1px solid var(--line);padding:12px 0 3px}
+.animation-settings strong{font-size:14px}
+.custom-area .animation-check{display:flex;align-items:center;gap:10px;font-size:13px;color:var(--ink)}
+.animation-check input{accent-color:var(--ink);width:18px;height:18px}
