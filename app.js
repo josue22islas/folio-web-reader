@@ -61,24 +61,35 @@ function acquireStrip(i){
   }
   return stripPool[i];
 }
+// The material point under the finger must be an exact strip boundary.
+function stripBoundaries(lo,hi,count,anchor){
+  const edges=Array.from({length:count+1},(_,i)=>lo+(hi-lo)*i/count);
+  if(Number.isFinite(anchor)&&anchor>lo+1e-7&&anchor<hi-1e-7&&count>1){
+    const i=clamp(Math.round((anchor-lo)/(hi-lo)*count),1,count-1);
+    edges[i]=anchor;
+  }
+  return edges;
+}
 function layoutStrips(q,axis){
   Object.assign(q,axis);
-  const {nx,ny,tx,ty,u0,v0,v1,span,fragments}=q;
+  const {nx,ny,tx,ty,u0,u1,v0,v1,fragments}=q;
+  const anchor=q.grip?nx*q.grip.x+ny*q.grip.y:NaN;
+  const edges=stripBoundaries(u0,u1,fragments.length,anchor);
   for(let j=0;j<fragments.length;j++){
-    const f=fragments[j],a=u0+j*span/fragments.length,b=u0+(j+1)*span/fragments.length;
+    const f=fragments[j],a=edges[j],b=edges[j+1];
     f.a=a;f.b=b;
     f.el.style.width=(b-a+.65)+'px';f.el.style.height=(v1-v0)+'px';
     f.content.style.transform='matrix('+[nx,tx,ny,ty,-a,-v0].join(',')+')';
   }
 }
-function beginTurn(dir,vertical=.5,freeTilt=false){
+function beginTurn(dir,vertical=.5,freeTilt=false,grip=null){
   if(turning||prefs.mode!=='page'||!pages[index+dir])return false;
   if(doc.kind==='pdf'&&!pages[index+dir].url&&!pages[index+dir].error){ensurePdf(index+dir);return false}
   const w=stage.clientWidth,h=stage.clientHeight;if(!w||!h)return false;
   const reverse=dir===-1,mode=animationMode();
   const axis=curlAxis(w,h,1,reverse ? .5 : vertical);
   const movingIndex=reverse?index-1:index,baseIndex=reverse?index:index+1;
-  const q={dir,vertical,w,h,mode,freeTilt:dir===1&&mode==='premium'&&freeTilt,...axis,fragments:[],t:0,raf:0,dragRaf:0,velocity:0,pressure:0,settling:false,pending:null};
+  const q={dir,vertical,w,h,mode,grip:dir===1&&mode==='premium'?grip:null,freeTilt:dir===1&&mode==='premium'&&freeTilt,...axis,fragments:[],t:0,raf:0,dragRaf:0,velocity:0,pressure:0,settling:false,pending:null};
   turning=q;
   if(mode==='none')return true;
   renderPage(behind,baseIndex);curl.replaceChildren();
@@ -97,7 +108,39 @@ function beginTurn(dir,vertical=.5,freeTilt=false){
   }else layoutStrips(q,axis);
   stage.classList.add('turning');front.style.visibility='hidden';curl.style.display='block';cast.style.display=prefs.realShadows&&mode!=='slide'?'block':'none';paint(0);return true;
 }
-function paint(progress){
+// Shared cylinder map and its inverse displacement at the grabbed material point.
+function paperMap(s,fold,radius){
+  if(s<=fold)return {u:s,z:0,angle:0};
+  const d=s-fold;
+  if(d<Math.PI*radius){const a=d/radius;return {u:fold+radius*Math.sin(a),z:radius*(1-Math.cos(a)),angle:a}}
+  return {u:fold-(d-Math.PI*radius),z:2*radius,angle:Math.PI};
+}
+function foldAtGrip(anchorU,displacement,radius){
+  if(displacement<=0)return anchorU;
+  const arc=Math.PI*radius;
+  if(displacement>=arc)return anchorU-(displacement+arc)/2;
+  let lo=0,hi=arc;
+  for(let i=0;i<36;i++){
+    const d=(lo+hi)/2;
+    if(d-radius*Math.sin(d/radius)<displacement)lo=d;else hi=d;
+  }
+  return anchorU-(lo+hi)/2;
+}
+function gripPose(q,dx,dy){
+  // Inward/vertical pulls can be tracked exactly. Outward travel relaxes the sheet
+  // rather than folding its opposite edge. The physical grip remains on the paper.
+  const x=Math.min(0,dx),y=dy,travel=Math.hypot(x,y);
+  if(dx>0&&Math.abs(dy)<dx)return null;
+  if(travel<.01)return null;
+  const tilt=Math.atan2(-y,-x);
+  const axis=curlAxis(q.w,q.h,1,.5,tilt);
+  const anchorU=axis.nx*q.grip.x+axis.ny*q.grip.y;
+  const radius=Math.max(1,Math.min(q.w*.14,2+travel*.22)*(1+clamp(q.pressure||0,0,1)*.1));
+  const fold=foldAtGrip(anchorU,travel,radius);
+  const progress=clamp((axis.u1-fold)/(axis.span+Math.PI*radius),0,.999);
+  return {axis,fold,radius,progress,travel};
+}
+function paint(progress,pose=null){
   const q=turning;if(!q)return;
   const start=performance.now();q.t=clamp(progress,0,1);
   if(q.mode==='none')return;
@@ -109,13 +152,9 @@ function paint(progress){
   const {w,nx,ny,tx,ty,u0,u1,v0,span,fragments}=q;
   const premium=q.mode==='premium',wave=Math.sin(Math.PI*t);
   const flexibility=premium?clamp(1+q.pressure*.22-Math.abs(q.velocity)*.08,.74,1.25):1;
-  const radius=Math.max(1,w*(.025+.12*wave*flexibility)),fold=u1-(span+Math.PI*radius)*t;
-  function map(s){
-    if(s<=fold)return {u:s,z:0,angle:0};
-    const d=s-fold;
-    if(d<Math.PI*radius){const a=d/radius;return {u:fold+radius*Math.sin(a),z:radius*(1-Math.cos(a)),angle:a}}
-    return {u:fold-(d-Math.PI*radius),z:2*radius,angle:Math.PI};
-  }
+  const radius=pose?.radius??Math.max(1,w*(.025+.12*wave*flexibility)),fold=pose?.fold??u1-(span+Math.PI*radius)*t;
+  q.pose={radius,fold};
+  const map=s=>paperMap(s,fold,radius);
   for(const f of fragments){
     const A=map(f.a),B=map(f.b),scale=(B.u-A.u)/(f.b-f.a),angle=(A.angle+B.angle)/2,z=(A.z+B.z)/2;
     const x=nx*A.u+tx*v0,y=ny*A.u+ty*v0,back=angle>Math.PI/2;
@@ -144,12 +183,19 @@ function freeDragTilt(dx,dy){
   return clamp(-Math.atan2(vertical,Math.max(0,-dx)+18),-Math.PI*13/36,Math.PI*13/36);
 }
 function freeEdgeIntent(dx,dy){
-  return dx<=2&&Math.hypot(dx,dy)>9&&(dx<-7||Math.abs(dy)>12);
+  return dx<=0&&Math.hypot(dx,dy)>2&&(dx<-1||Math.abs(dy)>2);
 }
 function flushDrag(q){
   if(turning!==q||!q.pending)return;
   const {dx,dy,velocity}=q.pending;q.pending=null;
   q.velocity=velocity;
+  if(q.grip){
+    q.pressure=clamp(Math.hypot(dx,dy)/q.w,0,1);
+    const pose=gripPose(q,dx,dy);
+    if(!pose){paint(0);return}
+    if(Math.abs(pose.axis.tilt-q.tilt)>1e-10)layoutStrips(q,pose.axis);
+    paint(pose.progress,pose);return;
+  }
   if(q.freeTilt){
     const target=freeDragTilt(dx,dy),tilt=q.tilt+(target-q.tilt)*.65;
     const next=Math.abs(target-tilt)<.018?target:tilt;
@@ -205,6 +251,7 @@ function finishTurn(commit,velocity=0){
   const q=turning;if(!q||q.settling)return;
   if(q.dragRaf){cancelAnimationFrame(q.dragRaf);q.dragRaf=0;flushDrag(q)}
   q.settling=true;q.commitTarget=commit;
+  const gripStart=q.grip&&q.pose?{...q.pose}:null;
   if(q.mode==='none'){completeTurn(q,commit);return}
   const from=q.t,target=commit?1:0,started=performance.now(),factor=prefs.turnSpeed==='slow'?1.25:prefs.turnSpeed==='fast' ? .72:1;
   const speed=clamp(Math.abs(velocity),0,2.4);
@@ -218,7 +265,10 @@ function finishTurn(commit,velocity=0){
       e=clamp(e+.022*Math.sin(p*Math.PI*2)*(1-p),0,1);
       q.pressure*=.92;q.velocity*=.86;
     }
-    paint(from+(target-from)*e);
+    const finalRadius=Math.max(1,q.w*.025);
+    const finalFold=commit?q.u0-Math.PI*finalRadius:q.u1;
+    const pose=gripStart?{radius:gripStart.radius+(finalRadius-gripStart.radius)*e,fold:gripStart.fold+(finalFold-gripStart.fold)*e}:null;
+    paint(from+(target-from)*e,pose);
     if(p<1)q.raf=requestAnimationFrame(frame);else{
       if(q.mode==='premium')quality=frameCost>9?Math.max(16,quality-4):frameCost<3?Math.min(28,quality+2):quality;
       completeTurn(q,commit);
@@ -258,17 +308,19 @@ function startGesture(x,y,id,target,button=0){
   const leftCorner=u<=.25&&(v<=.24||v>=.76);
   if(!stage.contains(target)&&!(chrome&&(corner||leftCorner)))return false;
   if(target.closest('input,select,textarea,.oversize')||(doc.kind==='pdf'&&prefs.pdfzoom>1&&target.closest('.pdf-page')))return false;
-  gesture={x,y,vertical:corner?(v<.5?0:1):.5,corner,freeTilt,chrome,time:performance.now(),lastX:x,lastY:y,lastTime:performance.now(),velocity:0,dir:0,id,preview:false,moved:false};
+  gesture={x,y,grip:{x:u*stage.clientWidth,y:v*stage.clientHeight},vertical:corner?(v<.5?0:1):.5,corner,freeTilt,chrome,time:performance.now(),lastX:x,lastY:y,lastTime:performance.now(),velocity:0,dir:0,id,preview:false,moved:false};
   unlockPaperSound();
   if((corner||freeTilt)&&!chrome&&animationMode()==='premium'){
-    const g=gesture;previewTimer=setTimeout(()=>{if(gesture===g&&!g.moved&&!turning&&beginTurn(1,g.vertical,g.freeTilt)){g.dir=1;g.preview=true;paint(.075)}},280);
+    // Holding still must not pull the paper away from the contact point.
+    // A small drag provides the interactive preview; tap navigation remains unchanged.
   }
   return true;
 }
 function moveGesture(x,y,id){
   if(!gesture||gesture.id!==id)return false;
   const g=gesture,dx=x-g.x,dy=y-g.y,now=performance.now();
-  if(Math.hypot(dx,dy)>7){g.moved=true;clearPreview()}
+  const premium=animationMode()==='premium',threshold=premium?2:9;
+  if(Math.hypot(dx,dy)>(premium?2:7)){g.moved=true;clearPreview()}
   const axis=turning||curlAxis(stage.clientWidth,stage.clientHeight,g.corner||1,g.vertical);
   const dt=Math.max(8,now-g.lastTime),v=dragDistance(x-g.lastX,y-g.lastY,axis)/dt;
   g.velocity=g.velocity*.45+v*.55;g.lastX=x;g.lastY=y;g.lastTime=now;
@@ -277,10 +329,10 @@ function moveGesture(x,y,id){
     let dir=0;
     if(g.corner){
       const axis=curlAxis(stage.clientWidth,stage.clientHeight,g.corner,g.vertical);
-      if(gestureDistance(dx,dy,axis)>7&&Math.hypot(dx,dy)>9)dir=g.corner;
+      if(gestureDistance(dx,dy,axis)>(premium?1:7)&&Math.hypot(dx,dy)>threshold&&(premium?dx<=0:true))dir=g.corner;
     }else if(g.freeTilt&&freeEdgeIntent(dx,dy))dir=1;
-    else if(Math.abs(dx)>9&&Math.abs(dx)>Math.abs(dy)*.7&&(!g.chrome||dx>0))dir=dx<0?1:-1;
-    if(dir&&beginTurn(dir,g.vertical,g.freeTilt))g.dir=dir;
+    else if(Math.abs(dx)>threshold&&Math.abs(dx)>Math.abs(dy)*.7&&(!g.chrome||dx>0))dir=dx<0?1:-1;
+    if(dir&&beginTurn(dir,g.vertical,g.freeTilt,g.grip))g.dir=dir;
   }
   if(g.dir&&turning){if(!g.preview||g.moved)queueDrag(dx,dy,g.velocity);return true}
   return false;
@@ -291,7 +343,7 @@ function endGesture(x,y,id,cancel=false){
   const dx=x-g.x,dy=y-g.y;
   if(g.dir&&turning){
     const q=turning;if(g.moved){q.pending={dx,dy,velocity:g.velocity};flushDrag(q)}
-    const distance=gestureDistance(dx,dy,q),velocity=performance.now()-g.lastTime<100?g.velocity:0;
+    const distance=q.grip?(gripPose(q,dx,dy)?.travel??0):gestureDistance(dx,dy,q),velocity=performance.now()-g.lastTime<100?g.velocity:0;
     suppressClickUntil=performance.now()+350;
     finishTurn(!cancel&&(!g.preview||g.moved)&&(distance>dragScale(q)*.22||(distance>30&&performance.now()-g.time<260)||(distance>18&&velocity>.45)),velocity);
     return true;

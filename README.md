@@ -57,6 +57,16 @@ Después de desplegar, abre la URL que muestra Pages y comprueba que la bibliote
 
 ## Registro de cambios
 
+### 2026-12-09 · Anclaje directo al dedo (v7)
+
+- El avance en curvatura premium conserva las coordenadas locales exactas del punto de agarre, incluso si no se toca el borde. El eje de curvatura se obtiene del vector real de arrastre hacia el interior; el pliegue se resuelve mediante la inversa de la proyección cilíndrica para que el punto material coincida con el destino del dedo en cada fotograma.
+- Se coloca un límite de tira en la proyección del agarre para evitar el error de interpolación de los 16–28 segmentos. El seguimiento no aplica retraso intencionado, amortiguamiento del ángulo, ni resistencia al desplazamiento del punto de contacto mientras está sujeto. Se agrupan eventos en requestAnimationFrame.
+- Umbral premium de 2 px para iniciar el gesto, antes de la finalización con inercia. El arrastre vertical/diagonal se inicia desde el borde derecho y la hoja puede cambiar de inclinación durante el avance. Un movimiento hacia afuera relaja la hoja o limita su componente horizontal: no se invierte el sentido del pliegue. El límite anterior de 65° no se aplica a un arrastre interior casi vertical.
+- Mantener el dedo inmóvil ya no levanta automáticamente la hoja, para evitar que se separe del punto tocado; una pequeña tracción ofrece la previsualización. Al soltar, se interpola desde la geometría exacta del último fotograma hasta completar o cancelar el giro, sin recuperar bruscamente la fórmula anterior.
+- El retroceso conserva la animación horizontal inversa existente; el anclaje de material descrito se aplica al avance premium. No se modifican los otros modos de animación ni la importación de documentos.
+- Validación: sintaxis y pruebas geométricas del código real en puntos de agarre, desplazamientos horizontales, diagonales, verticales, límites de tiras y retorno. Pendiente comprobar renderizado, percepción de latencia y funcionamiento táctil en Safari/iPhone y otros dispositivos.
+
+
 ### 2026-12-09 · Curvatura libre desde el centro del borde derecho (v6)
 
 - En curvatura premium, la zona central del 25% derecho de la hoja permite iniciar el avance con arrastre horizontal, diagonal o vertical hacia arriba/abajo. Se mantiene la detección especial de las esquinas derechas.
