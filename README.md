@@ -57,6 +57,14 @@ Después de desplegar, abre la URL que muestra Pages y comprueba que la bibliote
 
 ## Registro de cambios
 
+### 2026-12-09 · Retroceso como desenrollado inverso (v4)
+
+- Al avanzar se conserva la hoja actual como superficie móvil y la siguiente debajo; al retroceder, la hoja anterior es la superficie móvil y la actual permanece debajo hasta quedar cubierta.
+- El retroceso reproduce la curvatura horizontal en tiempo inverso (plegada a la izquierda → extendida), sin dobleces diagonales a la izquierda. La proyección del arrastre hacia la derecha aumenta el progreso y la cancelación devuelve la hoja anterior a su estado plegado.
+- Se conserva el giro diagonal superior/inferior únicamente al avanzar desde las esquinas derechas, además de los gestos, temas y procesamiento de PDF/DOCX. Se versiona `app.js` para evitar caché antigua.
+- Validación geométrica: posiciones inicial/final de la hoja y sentido de arrastre. Pendiente prueba visual en navegador/dispositivo y despliegue de Pages.
+
+
 ### 2026-12-09 · Curvatura diagonal solo al avanzar (v3)
 
 - Por solicitud del usuario, el doblez diagonal y la activación mediante arrastre vertical se limitan a las esquinas superior e inferior derechas, para avanzar.

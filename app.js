@@ -50,12 +50,15 @@ function curlAxis(w,h,dir,vertical){
 function beginTurn(dir,vertical=.5){
   if(turning||prefs.mode!=='page'||!pages[index+dir])return false;
   const w=stage.clientWidth,h=stage.clientHeight;if(!w||!h)return false;
-  const axis=curlAxis(w,h,dir,vertical);
-  renderPage(behind,index+dir);curl.replaceChildren();
+  // Backward turns unfold the previous sheet over the current one, in reverse time.
+  const reverse=dir===-1;
+  const axis=curlAxis(w,h,1,reverse ? .5 : vertical);
+  const movingIndex=reverse?index-1:index,baseIndex=reverse?index:index+1;
+  renderPage(behind,baseIndex);curl.replaceChildren();
   const fragments=[],{nx,ny,tx,ty,u0,v0,v1,span}=axis;
   for(let j=0;j<STRIPS;j++){
     const el=document.createElement('div');el.className='strip';
-    const content=document.createElement('div');content.className='page-copy';renderPage(content,index);
+    const content=document.createElement('div');content.className='page-copy';renderPage(content,movingIndex);
     const a=u0+j*span/STRIPS,b=u0+(j+1)*span/STRIPS;
     el.style.width=`${b-a+.65}px`;el.style.height=`${v1-v0}px`;
     el.style.background='transparent';
@@ -71,6 +74,8 @@ function paint(t){
   if(!turning)return;
   const q=turning,{w,nx,ny,tx,ty,u0,u1,v0,span,fragments}=q;
   t=Math.max(0,Math.min(1,t));q.t=t;
+  // Gesture progress increases in both directions; physical fold reverses on back.
+  if(q.dir===-1)t=1-t;
   const radius=Math.max(1,w*(.025+.12*Math.sin(Math.PI*t))),fold=u1-(span+Math.PI*radius)*t;
   function map(s){
     if(s<=fold)return {u:s,z:0,angle:0};
@@ -88,7 +93,7 @@ function paint(t){
   const boundary=100*(fold-u0)/span,deg=Math.atan2(nx,-ny)*180/Math.PI;
   cast.style.background=`linear-gradient(${deg}deg,transparent ${Math.max(0,boundary-2)}%,rgba(0,0,0,${.23*Math.sin(Math.PI*t)}) ${Math.max(0,boundary+1)}%,transparent ${Math.max(0,boundary+18)}%)`;
 }
-function dragDistance(dx,dy,q){return -(dx*q.nx+dy*q.ny)}
+function dragDistance(dx,dy,q){return (q.dir===-1?1:-1)*(dx*q.nx+dy*q.ny)}
 function cancelTurn(){if(turning)cancelAnimationFrame(turning.raf);turning=null;curl.style.display='none';cast.style.display='none';front.style.visibility='visible';curl.replaceChildren()}
 function finishTurn(commit){if(!turning)return;const q=turning,from=q.t,target=commit?1:0,started=performance.now(),duration=matchMedia('(prefers-reduced-motion: reduce)').matches?1:Math.max(100,480*Math.abs(target-from));function frame(now){if(turning!==q)return;let p=Math.min(1,(now-started)/duration),e=1-Math.pow(1-p,3);paint(from+(target-from)*e);if(p<1)q.raf=requestAnimationFrame(frame);else{if(commit)index+=q.dir;cancelTurn();renderPage(front,index);updateControls();warmPdf()}}q.raf=requestAnimationFrame(frame)}
 function turn(dir,vertical=.5){if(matchMedia('(prefers-reduced-motion: reduce)').matches){go(index+dir);return}if(beginTurn(dir,vertical))finishTurn(true)}
