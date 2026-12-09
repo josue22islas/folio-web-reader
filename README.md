@@ -56,7 +56,18 @@ El sitio se sirve directamente desde los archivos estáticos del repositorio. En
 
 Después de desplegar, abre la URL que muestra Pages y comprueba que la biblioteca muestre el ejemplo. Importa un PDF de varias páginas con una imagen y un DOCX con una imagen insertada. Verifica que ambos muestren contenido e imágenes, y que se pueda avanzar y volver usando un arrastre horizontal o las flechas.
 
+## PWA instalable (v11)
+ 
+- Instala desde **Instalar Folio** en la biblioteca, o desde Safari → Compartir → Agregar a inicio → Abrir como app web (si aparece). Android: Chrome → menú → Instalar aplicación.
+- Icono de libro estático en la pantalla de inicio; animación de hoja dentro de Folio instalado. Respeta reducción de movimiento. Manifiesto standalone con rutas relativas para GitHub Pages.
+- Service worker: guarda interfaz y ejemplo tras primera carga en HTTPS; **Preparar sin conexión** descarga las dependencias PDF.js, worker, Mammoth y DOMPurify. La disponibilidad offline depende de conservar la caché; los archivos del usuario no se almacenan persistentemente y deben reimportarse. Actualizaciones no fuerzan recarga de un documento abierto.
+- Validación de sintaxis y referencias; instalación, ejecución sin red y animación en dispositivos físicos pendientes.
+ 
 ## Registro de cambios
+
+### 2026-12-09 · PWA e icono animado de apertura
+- Se añade manifiesto, service worker, controles de instalación/offline, iconos y animación de inicio. Se preserva app.js V10.
+
 
 ### 2026-12-09 · Tipografía adaptable (v10)
 

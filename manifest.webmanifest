@@ -1,0 +1,27 @@
+{
+  "id": "./",
+  "name": "Folio · Tu biblioteca digital",
+  "short_name": "Folio",
+  "description": "Lector de PDF y Word con curvatura de papel interactiva.",
+  "lang": "es",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#faf9f6",
+  "theme_color": "#faf9f6",
+  "orientation": "any",
+  "icons": [
+    {
+      "src": "icons/folio-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/folio-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

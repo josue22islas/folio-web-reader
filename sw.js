@@ -1,0 +1,16 @@
+'use strict';
+const VERSION='20261209-pwa-v11',PREFIX='folio-shell-',SHELL=PREFIX+VERSION,LIBS='folio-libs-v1';
+const scope=new URL('./',self.location.href),url=p=>new URL(p,scope).href;
+const ASSETS=['index.html','app.js?v=20261209-responsive-type-v10','style.css?v=20261209-pwa-v11','pwa.js?v=20261209-pwa-v11','manifest.webmanifest','icons/folio.svg','icons/folio-180.png','icons/folio-192.png','icons/folio-512.png'].map(url);
+const LIBRARY=['https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/pdf.min.mjs','https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/pdf.worker.min.mjs','https://cdn.jsdelivr.net/npm/mammoth@1.10.0/mammoth.browser.min.js','https://cdn.jsdelivr.net/npm/dompurify@3.3.0/dist/purify.min.js'];
+self.addEventListener('install',e=>e.waitUntil(caches.open(SHELL).then(c=>c.addAll(ASSETS.map(u=>new Request(u,{cache:'reload'}))))));
+self.addEventListener('activate',e=>e.waitUntil((async()=>{for(const key of await caches.keys())if(key.startsWith(PREFIX)&&key!==SHELL)await caches.delete(key);await self.clients.claim()})()));
+async function library(req){const c=await caches.open(LIBS);const hit=await c.match(req);if(hit)return hit;const res=await fetch(req);if(res.ok&&res.type!=='opaque')try{await c.put(req,res.clone())}catch{}return res}
+self.addEventListener('message',e=>{
+ if(e.data?.type==='SKIP_WAITING')self.skipWaiting();
+ if(e.data?.type==='PREPARE_OFFLINE')e.waitUntil((async()=>{const result=await Promise.allSettled(LIBRARY.map(async u=>{const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),12000);try{const res=await library(new Request(u,{mode:'cors',credentials:'omit',signal:controller.signal}));if(!res.ok)throw Error('download');return u}finally{clearTimeout(timer)}}));e.ports[0]?.postMessage({ok:result.every(x=>x.status==='fulfilled'),count:result.filter(x=>x.status==='fulfilled').length})})());
+});
+self.addEventListener('fetch',e=>{const req=e.request;if(req.method!=='GET')return;if(LIBRARY.includes(req.url)){e.respondWith(library(req));return}const u=new URL(req.url);if(u.origin!==scope.origin||!u.pathname.startsWith(scope.pathname))return;
+ if(req.mode==='navigate'){e.respondWith((async()=>{try{const res=await fetch(req);if(res.ok)return res}catch{}return await (await caches.open(SHELL)).match(url('index.html'))||Response.error()})());return}
+ if(ASSETS.includes(req.url))e.respondWith((async()=>await (await caches.open(SHELL)).match(req)||fetch(req))());
+});
