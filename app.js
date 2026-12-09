@@ -37,6 +37,9 @@ $('scrollView').addEventListener('scroll',()=>{if(prefs.mode!=='scroll')return;c
 async function repaginate(){cancelTurn();if(doc.kind==='pdf'){refreshMode();return}const old=pages[index]?.text.slice(0,100).trim(),ratio=index/Math.max(1,pages.length-1),current=++generation;const next=await paginate(doc.html);if(current!==generation)return;pages=next;let found=old?pages.findIndex(p=>p.text.includes(old)): -1;index=found>=0?found:Math.round(ratio*Math.max(0,pages.length-1));refreshMode()}
 // Folio Premium Page Curl Engine: oriented cylindrical strips with reversible physics.
 const clamp=(n,min,max)=>Math.max(min,Math.min(max,n));
+// A bound book turns from its right edge, never around a horizontal roller.
+const MAX_BOOK_TILT=50*Math.PI/180;
+const MAX_BOOK_SLOPE=Math.tan(MAX_BOOK_TILT);
 const stripPool=[];
 let quality=28,frameCost=0,turnQueue=[],soundContext=null;
 function animationMode(){
@@ -46,7 +49,7 @@ function animationMode(){
 function curlAxis(w,h,dir,vertical,customTilt){
   const offset=dir===1?clamp((vertical-.5)*2,-1,1):0;
   const magnitude=Math.abs(offset)>=.48?1:Math.max(0,(Math.abs(offset)-.16)/.32);
-  const tilt=customTilt===undefined?Math.sign(offset)*magnitude*Math.PI/4:customTilt;
+  const tilt=clamp(customTilt===undefined?Math.sign(offset)*magnitude*Math.PI/4:customTilt,-MAX_BOOK_TILT,MAX_BOOK_TILT);
   const nx=dir*Math.cos(tilt),ny=Math.sin(tilt),tx=-ny,ty=nx;
   const corners=[[0,0],[w,0],[0,h],[w,h]];
   const u=corners.map(([x,y])=>nx*x+ny*y),v=corners.map(([x,y])=>tx*x+ty*y);
@@ -126,19 +129,34 @@ function foldAtGrip(anchorU,displacement,radius){
   }
   return anchorU-(lo+hi)/2;
 }
+// The normal must retain a lateral component. Preserve exact finger contact
+// inside the admissible diagonal cone, and resist only the excessive vertical part.
+function bookPull(dx,dy){
+  const inward=Math.max(0,-dx);
+  if(inward<.01)return null;
+  return {inward,x:-inward,y:clamp(dy,-inward*MAX_BOOK_SLOPE,inward*MAX_BOOK_SLOPE)};
+}
+function bookPullIntent(dx,dy){
+  const inward=-dx;
+  return inward>2&&inward>=Math.abs(dy)*.30;
+}
 function gripPose(q,dx,dy){
-  // Inward/vertical pulls can be tracked exactly. Outward travel relaxes the sheet
-  // rather than folding its opposite edge. The physical grip remains on the paper.
-  const x=Math.min(0,dx),y=dy,travel=Math.hypot(x,y);
-  if(dx>0&&Math.abs(dy)<dx)return null;
-  if(travel<.01)return null;
+  const pull=bookPull(dx,dy);
+  if(!pull)return null;
+  const {x,y,inward}=pull,travel=Math.hypot(x,y);
   const tilt=Math.atan2(-y,-x);
   const axis=curlAxis(q.w,q.h,1,.5,tilt);
   const anchorU=axis.nx*q.grip.x+axis.ny*q.grip.y;
   const radius=Math.max(1,Math.min(q.w*.14,2+travel*.22)*(1+clamp(q.pressure||0,0,1)*.1));
   const fold=foldAtGrip(anchorU,travel,radius);
   const progress=clamp((axis.u1-fold)/(axis.span+Math.PI*radius),0,.999);
-  return {axis,fold,radius,progress,travel};
+  return {axis,fold,radius,progress,travel,inward};
+}
+function shouldCommitBookPull(dx,dy,w,elapsed,velocity){
+  const pull=bookPull(dx,dy);
+  if(!pull)return false;
+  const d=pull.inward;
+  return d>w*.22||(d>30&&elapsed<260)||(d>18&&velocity>.45);
 }
 function paint(progress,pose=null){
   const q=turning;if(!q)return;
@@ -180,10 +198,10 @@ function dragDistance(dx,dy,q){return (q.dir===-1?1:-1)*(dx*q.nx+dy*q.ny)}
 // Signed angle from the entire drag: a center grip can roll toward either corner.
 function freeDragTilt(dx,dy){
   const vertical=Math.sign(dy)*Math.max(0,Math.abs(dy)-7);
-  return clamp(-Math.atan2(vertical,Math.max(0,-dx)+18),-Math.PI*13/36,Math.PI*13/36);
+  return clamp(-Math.atan2(vertical,Math.max(0,-dx)+18),-MAX_BOOK_TILT,MAX_BOOK_TILT);
 }
 function freeEdgeIntent(dx,dy){
-  return dx<=0&&Math.hypot(dx,dy)>2&&(dx<-1||Math.abs(dy)>2);
+  return bookPullIntent(dx,dy);
 }
 function flushDrag(q){
   if(turning!==q||!q.pending)return;
@@ -202,7 +220,7 @@ function flushDrag(q){
     if(Math.abs(next-q.tilt)>.006||next===0&&q.tilt!==0)layoutStrips(q,curlAxis(q.w,q.h,1,.5,next));
   }else if(q.mode==='premium'&&q.dir===1&&q.vertical!==.5){
     const sign=q.vertical<.5?-1:1;
-    const target=sign*clamp(Math.atan2(Math.max(0,-sign*dy)+14,Math.max(0,-dx)+14),Math.PI/9,Math.PI*13/36);
+    const target=sign*clamp(Math.atan2(Math.max(0,-sign*dy)+14,Math.max(0,-dx)+14),Math.PI/9,MAX_BOOK_TILT);
     const tilt=q.tilt+(target-q.tilt)*.42;
     if(Math.abs(tilt-q.tilt)>.008)layoutStrips(q,curlAxis(q.w,q.h,1,q.vertical,tilt));
   }
@@ -308,7 +326,7 @@ function startGesture(x,y,id,target,button=0){
   const leftCorner=u<=.25&&(v<=.24||v>=.76);
   if(!stage.contains(target)&&!(chrome&&(corner||leftCorner)))return false;
   if(target.closest('input,select,textarea,.oversize')||(doc.kind==='pdf'&&prefs.pdfzoom>1&&target.closest('.pdf-page')))return false;
-  gesture={x,y,grip:{x:u*stage.clientWidth,y:v*stage.clientHeight},vertical:corner?(v<.5?0:1):.5,corner,freeTilt,chrome,time:performance.now(),lastX:x,lastY:y,lastTime:performance.now(),velocity:0,dir:0,id,preview:false,moved:false};
+  gesture={x,y,grip:{x:u*stage.clientWidth,y:v*stage.clientHeight},vertical:corner?(v<.5?0:1):.5,corner,freeTilt,chrome,time:performance.now(),lastX:x,lastY:y,lastTime:performance.now(),velocity:0,horizontalVelocity:0,dir:0,id,preview:false,moved:false};
   unlockPaperSound();
   if((corner||freeTilt)&&!chrome&&animationMode()==='premium'){
     // Holding still must not pull the paper away from the contact point.
@@ -323,13 +341,13 @@ function moveGesture(x,y,id){
   if(Math.hypot(dx,dy)>(premium?2:7)){g.moved=true;clearPreview()}
   const axis=turning||curlAxis(stage.clientWidth,stage.clientHeight,g.corner||1,g.vertical);
   const dt=Math.max(8,now-g.lastTime),v=dragDistance(x-g.lastX,y-g.lastY,axis)/dt;
-  g.velocity=g.velocity*.45+v*.55;g.lastX=x;g.lastY=y;g.lastTime=now;
+  g.velocity=g.velocity*.45+v*.55;g.horizontalVelocity=g.horizontalVelocity*.45+(g.lastX-x)/dt*.55;g.lastX=x;g.lastY=y;g.lastTime=now;
   if(!g.dir){
     // Right corners and the middle of the right edge can initiate an oblique forward pull.
     let dir=0;
     if(g.corner){
       const axis=curlAxis(stage.clientWidth,stage.clientHeight,g.corner,g.vertical);
-      if(gestureDistance(dx,dy,axis)>(premium?1:7)&&Math.hypot(dx,dy)>threshold&&(premium?dx<=0:true))dir=g.corner;
+      if(premium?(bookPullIntent(dx,dy)&&gestureDistance(dx,dy,axis)>1):(gestureDistance(dx,dy,axis)>7&&Math.hypot(dx,dy)>threshold))dir=g.corner;
     }else if(g.freeTilt&&freeEdgeIntent(dx,dy))dir=1;
     else if(Math.abs(dx)>threshold&&Math.abs(dx)>Math.abs(dy)*.7&&(!g.chrome||dx>0))dir=dx<0?1:-1;
     if(dir&&beginTurn(dir,g.vertical,g.freeTilt,g.grip))g.dir=dir;
@@ -343,12 +361,14 @@ function endGesture(x,y,id,cancel=false){
   const dx=x-g.x,dy=y-g.y;
   if(g.dir&&turning){
     const q=turning;if(g.moved){q.pending={dx,dy,velocity:g.velocity};flushDrag(q)}
-    const distance=q.grip?(gripPose(q,dx,dy)?.travel??0):gestureDistance(dx,dy,q),velocity=performance.now()-g.lastTime<100?g.velocity:0;
+    const elapsed=performance.now()-g.time,recent=performance.now()-g.lastTime<100;
+    const distance=gestureDistance(dx,dy,q),velocity=recent?(q.grip?g.horizontalVelocity:g.velocity):0;
+    const commit=q.grip?shouldCommitBookPull(dx,dy,q.w,elapsed,velocity):(distance>dragScale(q)*.22||(distance>30&&elapsed<260)||(distance>18&&velocity>.45));
     suppressClickUntil=performance.now()+350;
-    finishTurn(!cancel&&(!g.preview||g.moved)&&(distance>dragScale(q)*.22||(distance>30&&performance.now()-g.time<260)||(distance>18&&velocity>.45)),velocity);
+    finishTurn(!cancel&&(!g.preview||g.moved)&&commit,velocity);
     return true;
   }
-  if(cancel||g.chrome||Math.abs(dx)>12||Math.abs(dy)>12)return false;
+  if(cancel||g.chrome||Math.abs(dx)>12||Math.abs(dy)>12||(animationMode()==='premium'&&g.moved&&Math.abs(dy)>6&&Math.abs(dx)<3))return false;
   const xRatio=(x-stage.getBoundingClientRect().left)/stage.clientWidth;
   if(xRatio<.17)turn(-1);else if(xRatio>.83)turn(1,g.vertical);else document.body.classList.toggle('immersive');
   return true;

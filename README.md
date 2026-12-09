@@ -57,6 +57,16 @@ Después de desplegar, abre la URL que muestra Pages y comprueba que la bibliote
 
 ## Registro de cambios
 
+### 2026-12-09 · Curvatura limitada al giro lateral de un libro (v8)
+
+- Corrige el enrollamiento vertical de v7: el eje normal de la curvatura no supera ±50° respecto a la dirección horizontal, de modo que el avance siempre conserva una componente lateral.
+- Desde las esquinas derechas o su punto medio, el avance premium requiere una tracción hacia la izquierda (más de 2 px y al menos 30% de la magnitud vertical al iniciar). Un gesto puramente vertical no activa la hoja ni cambia de página; si ya se está arrastrando, el exceso vertical se limita progresivamente según la distancia horizontal, y devolver el dedo al eje inicial relaja el pliegue.
+- El punto de agarre sigue coincidiendo geométricamente con el dedo en los movimientos permitidos. Fuera del cono diagonal de ±50° se prioriza la forma del libro, limitando la componente vertical; no se promete coincidencia exacta con el dedo fuera de ese límite.
+- El umbral de finalización y la velocidad de impulso del avance anclado dependen del desplazamiento horizontal; un tirón vertical no puede completar por sí solo el cambio de página. Se evita convertir pequeños arrastres verticales en pulsaciones accidentales.
+- Se conservan el retroceso horizontal inverso, el cambio libre de diagonal al avanzar, el anclaje, las sombras y la configuración existente. Sin cambios en PDF/DOCX.
+- Validación: sintaxis, geometría real del agarre y pruebas de límites, activación y decisión de avance. Pendiente comprobar la apariencia, sensación táctil y rendimiento en Safari/iPhone y otros dispositivos.
+
+
 ### 2026-12-09 · Anclaje directo al dedo (v7)
 
 - El avance en curvatura premium conserva las coordenadas locales exactas del punto de agarre, incluso si no se toca el borde. El eje de curvatura se obtiene del vector real de arrastre hacia el interior; el pliegue se resuelve mediante la inversa de la proyección cilíndrica para que el punto material coincida con el destino del dedo en cada fotograma.
