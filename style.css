@@ -2,3 +2,8 @@
 /* PDF zoom preserves the original page and allows panning. */
 .pdf-page{container-type:size;overflow:auto;display:block;touch-action:pan-x pan-y;scrollbar-width:thin}.pdf-page img{display:block;max-width:none;max-height:none;width:calc(min(100cqw,100cqh * var(--ratio,.707)) * var(--pdfzoom,1));height:auto;margin:0 auto;transform:none;object-fit:contain}.pdf-page:has(.placeholder){display:grid;place-items:center}.pdf-zoomed #stage{touch-action:pan-x pan-y}.page-content .oversize{touch-action:pan-y}
 .strip{background:var(--paper)}
+
+/* Corner curl: preserve diagonal pointer gestures and keep scrollable content usable. */
+#stage{touch-action:none}
+#stage:has(#front .oversize){touch-action:pan-y}
+.pdf-zoomed #stage{touch-action:pan-x pan-y}
