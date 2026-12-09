@@ -29,6 +29,7 @@ Las tres bibliotecas externas se descargan desde CDN cuando se importa un docume
 
 - Desliza horizontalmente para pasar de página; toca el centro para ocultar/mostrar herramientas. También funcionan las flechas del teclado y los bordes de la página.
 - `Aa`: seis temas, tamaño de letra (Word) o zoom (PDF), luminosidad visual, tipografía, interlineado, márgenes y modo vertical.
+- El ejemplo y los DOCX usan un tamaño automático de 16 a 18 px con la configuración estándar del navegador. Los botones de tamaño de `Aa` permiten fijarlo manualmente. **Restablecer ajustes** recupera la escala automática.
 - Marcador: guarda o elimina la página actual. Menú de contenido: capítulos y marcadores.
 - Barra inferior: salto a una página; menú de tres puntos: búsqueda e importación.
 - Preferencias y números de página se guardan localmente cuando el navegador admite localStorage. Los archivos no se guardan permanentemente: vuelve a importar el mismo archivo para recuperar su progreso.
@@ -56,6 +57,13 @@ El sitio se sirve directamente desde los archivos estáticos del repositorio. En
 Después de desplegar, abre la URL que muestra Pages y comprueba que la biblioteca muestre el ejemplo. Importa un PDF de varias páginas con una imagen y un DOCX con una imagen insertada. Verifica que ambos muestren contenido e imágenes, y que se pueda avanzar y volver usando un arrastre horizontal o las flechas.
 
 ## Registro de cambios
+
+### 2026-12-09 · Tipografía adaptable (v10)
+
+- Se redujo el título de la biblioteca a una escala de 32 a 52 px. En el lector, la escala de 16 a 18 px y las proporciones de los encabezados se aplican a la muestra y los DOCX, tanto en el cálculo de páginas como en la lectura. El texto se alinea al inicio y las tablas tienen un mínimo de 14 px con las preferencias estándar del navegador.
+- El tamaño anterior de 19 px pasa al modo automático. Se conservan otros tamaños personalizados. El control `Aa` permite elegir tamaños manuales de 13 a 32 px. En PDF sigue controlando el zoom de la página.
+- Se actualizaron las versiones de JavaScript y CSS en `index.html`.
+- Validado en Chromium a 320, 390, 640 y 1280 px. Se comprobó el ajuste manual, el restablecimiento, la persistencia, la paginación con imágenes en DOCX y PDF y el zoom de PDF.
 
 ### 2026-12-09 · Movimiento continuo y asentamiento natural (v9)
 
