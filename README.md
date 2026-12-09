@@ -2,6 +2,8 @@
 
 Prototipo inspirado en la grabación de la interfaz de lectura enviada por el usuario. Código original HTML, CSS y JavaScript, sin servidor de procesamiento de documentos.
 
+[Abrir Folio en GitHub Pages](https://josue22islas.github.io/folio-web-reader/)
+
 ## Inicio rápido en Windows
 
 1. Extrae el ZIP en una carpeta.
@@ -44,21 +46,23 @@ Las tres bibliotecas externas se descargan desde CDN cuando se importa un docume
 
 - Validación original: sintaxis JavaScript con Node. Pruebas de interfaz en Chromium a 390 × 844 con la muestra, arrastre, tema, tamaño de letra, marcador y búsqueda.
 - Validación para Pages: Chromium 131 a 390 × 844 con la aplicación servida bajo `/folio-web-reader/`. Se importaron por el selector de archivos un PDF de dos páginas y un DOCX de varias páginas. Ambos contenían una imagen PNG de prueba. Se comprobó la decodificación y el color de la imagen visible en ambos formatos, la curvatura al arrastrar la muestra y el avance animado por teclado en los documentos importados.
-- Los CDN devolvieron HTTP 200 al descargar las cuatro dependencias exactas. Se sirvieron esas copias al navegador de prueba porque este no confiaba en el certificado del proxy del entorno. Queda pendiente repetir la prueba en GitHub Pages con la carga directa de las dependencias.
+- En la prueba local se usaron copias de las cuatro dependencias exactas descargadas de sus CDN.
+- Validación en GitHub Pages: Chrome cargó las dependencias directamente. Se importaron un PDF de dos páginas y un DOCX paginado en cuatro. Se comprobó la imagen incrustada de cada documento y el avance y retroceso de página con la animación de 28 segmentos.
 
 ## GitHub Pages
 
-El sitio se sirve directamente desde los archivos estáticos del repositorio. En **Settings → Pages → Build and deployment**, selecciona **Deploy from a branch**, la rama **main** y la carpeta **/(root)**. El archivo `.nojekyll` permite publicar los archivos tal como están y las rutas relativas de `index.html` funcionan bajo `/folio-web-reader/`.
+El sitio se sirve directamente desde los archivos estáticos del repositorio. En **Settings → Pages → Build and deployment** quedó configurado **Deploy from a branch**, con la rama **main** y la carpeta **/(root)**. El archivo `.nojekyll` permite publicar los archivos tal como están y las rutas relativas de `index.html` funcionan bajo `/folio-web-reader/`.
 
 Después de desplegar, abre la URL que muestra Pages y comprueba que la biblioteca muestre el ejemplo. Importa un PDF de varias páginas con una imagen y un DOCX con una imagen insertada. Verifica que ambos muestren contenido e imágenes, y que se pueda avanzar y volver usando un arrastre horizontal o las flechas.
 
 ## Registro de cambios
 
-### 2026-12-09 · Preparación de Folio v0.1 para Pages
+### 2026-12-09 · Publicación de Folio v0.1 en Pages
 
 - Se conservó el código fuente del paquete original y su iniciador de Windows.
 - Se añadió `.nojekyll` y se documentó la publicación estática desde `main` y la comprobación posterior al despliegue.
 - Se registraron las pruebas de importación, imágenes y cambio de página.
+- Se publicó la aplicación desde la raíz de `main` y se repitieron las pruebas de PDF y DOCX en el sitio público.
 - En cada modificación, actualiza las secciones afectadas de este README y deja constancia de los cambios y las pruebas ejecutadas.
 
 ## Referencias de dependencias
