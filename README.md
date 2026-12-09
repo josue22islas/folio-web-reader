@@ -65,6 +65,12 @@ Después de desplegar, abre la URL que muestra Pages y comprueba que la bibliote
  
 ## Registro de cambios
 
+### 2026-12-09 · Icono de inicio iOS (v12)
+
+- Se agrega `apple-touch-icon.png` opaco de 180 × 180 px a la raíz, rasterizado del libro original de Folio. Se sustituye la referencia SVG de Apple por PNG, se añade al manifiesto y se versionan la URL del icono, el manifiesto y la caché PWA. Android conserva los SVG de 192/512 px; los PNG adicionales de Android quedan pendientes.
+- Si Safari conserva el icono genérico, cerrar el diálogo de instalación, abrir la URL actualizada y volver a Agregar a Inicio. Si ya se instaló, podría requerir reinstalación (puede perder datos locales; guardar la información necesaria antes). Pendiente verificar el icono en el iPhone físico.
+
+
 ### 2026-12-09 · PWA e icono animado de apertura
 - Se añade manifiesto, service worker, controles de instalación/offline, iconos y animación de inicio. Se preserva app.js V10.
 
