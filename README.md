@@ -65,6 +65,11 @@ Después de desplegar, abre la URL que muestra Pages y comprueba que la bibliote
  
 ## Registro de cambios
 
+### 2026-12-09 · Verificación de captura WebGL (v16b)
+
+- Corrige el reconocimiento de colores RGB para preparar las texturas. Se comprueba el analizador con RGB real. El panel de animación indica el motor utilizado en el último giro (WebGL o CSS de respaldo) para verificar el funcionamiento en el dispositivo.
+
+
 ### 2026-12-09 · Real Paper Physics 3.0 — WebGL experimental (v16)
 
 - Aa → Personalizar → Animación de lectura → Motor gráfico → WebGL (experimental). CSS permanece predeterminado y disponible como respaldo. La opción se conserva en preferencias locales.
