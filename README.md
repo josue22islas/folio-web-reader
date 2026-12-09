@@ -57,6 +57,15 @@ Después de desplegar, abre la URL que muestra Pages y comprueba que la bibliote
 
 ## Registro de cambios
 
+### 2026-12-09 · Movimiento continuo y asentamiento natural (v9)
+
+- Corrige la sensación de giro brusco de v8: el modo premium sustituye la aceleración inicial intensa de ease-out cúbico por una curva quíntica monótona con velocidad inicial limitada según el impulso del gesto y frenado progresivo hasta velocidad cero. Duración natural nominal de 420–800 ms al avanzar y 340–700 ms al cancelar, según recorrido restante; ajustes Suave y Rápida conservados. La duración efectiva varía moderadamente con el impulso.
+- La geometría exacta al soltar se interpola hasta el pliegue final sin saltar a la fórmula de arrastre anterior; se elimina el cierre anticipado que truncaba una hoja al tocar durante el último 10% del giro. Los botones conservan la cola acotada de cambios consecutivos.
+- El sombreado premium mezcla gradualmente anverso y reverso en torno al punto de giro; se sustituye la sombra interna de gran tamaño por capas de color y se utiliza amortiguación temporal independiente de la frecuencia de pantalla.
+- La calidad adaptativa considera el tiempo de CPU de pintura y el intervalo observado entre fotogramas, sin prometer una tasa de FPS específica. El anclaje táctil directo permanece sin retardo artificial; no se modifican el límite de 50°, el retroceso inverso, los documentos ni los demás modos.
+- Validación: sintaxis y pruebas de continuidad, monotonía, extremos, duración e impulso de la curva real; referencia visual revisada mediante fotogramas del video original. Pendiente prueba visual/táctil en Safari/iPhone, medición de FPS y publicación.
+
+
 ### 2026-12-09 · Curvatura limitada al giro lateral de un libro (v8)
 
 - Corrige el enrollamiento vertical de v7: el eje normal de la curvatura no supera ±50° respecto a la dirección horizontal, de modo que el avance siempre conserva una componente lateral.

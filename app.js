@@ -41,7 +41,7 @@ const clamp=(n,min,max)=>Math.max(min,Math.min(max,n));
 const MAX_BOOK_TILT=50*Math.PI/180;
 const MAX_BOOK_SLOPE=Math.tan(MAX_BOOK_TILT);
 const stripPool=[];
-let quality=28,frameCost=0,turnQueue=[],soundContext=null;
+let quality=28,frameCost=0,frameInterval=0,turnQueue=[],soundContext=null;
 function animationMode(){
   if(matchMedia('(prefers-reduced-motion: reduce)').matches)return 'none';
   return ['premium','classic','slide','none'].includes(prefs.animation)?prefs.animation:'premium';
@@ -158,9 +158,20 @@ function shouldCommitBookPull(dx,dy,w,elapsed,velocity){
   const d=pull.inward;
   return d>w*.22||(d>30&&elapsed<260)||(d>18&&velocity>.45);
 }
+// Continuous lighting and a monotone release curve with matched initial momentum.
+function smoothUnit(x){x=clamp(x,0,1);return x*x*(3-2*x)}
+function paperReleaseEase(p,slope=0){
+  p=clamp(p,0,1);slope=clamp(slope,0,1.35);
+  return clamp(p*p*p*(10+p*(-15+6*p))+slope*p*Math.pow(1-p,3),0,1);
+}
+function paperReleaseDuration(remaining,factor,speed,commit){
+  const base=commit?420+380*remaining:340+360*remaining;
+  return clamp(base*factor/(1+.07*clamp(speed,0,2.4)),280,1000);
+}
 function paint(progress,pose=null){
   const q=turning;if(!q)return;
   const start=performance.now();q.t=clamp(progress,0,1);
+  if(q.lastPaintAt){const dt=start-q.lastPaintAt;if(dt>=5&&dt<=50)frameInterval=frameInterval?frameInterval*.92+dt*.08:dt;}q.lastPaintAt=start;
   if(q.mode==='none')return;
   const t=q.dir===-1?1-q.t:q.t;
   if(q.mode==='slide'){
@@ -178,7 +189,16 @@ function paint(progress,pose=null){
     const x=nx*A.u+tx*v0,y=ny*A.u+ty*v0,back=angle>Math.PI/2;
     f.el.style.transform='matrix('+[nx*scale,ny*scale,tx,ty,x,y].join(',')+')';
     f.el.style.zIndex=String(Math.round(z*100)+(back?10000:0));
-    if(!prefs.realShadows){f.shade.style.background=back?'var(--paper)':'transparent';f.shade.style.opacity=back?(premium?'.94':'1'):'0';continue}
+    if(premium){
+      // Feather the front/back boundary instead of abruptly switching appearance.
+      const rear=smoothUnit((angle-(Math.PI/2-.25))/.50);
+      const cover=.94*rear;
+      const light=prefs.realShadows?Math.max(0,Math.sin(angle*2))*.075*(1-rear):0;
+      const shadow=prefs.realShadows?(.13*Math.sin(angle)*(1-rear)+.045*Math.sin(angle)*rear):0;
+      f.shade.style.background='linear-gradient(rgba(255,255,255,'+light+'),rgba(255,255,255,'+light+')),linear-gradient(rgba(0,0,0,'+shadow+'),rgba(0,0,0,'+shadow+')),color-mix(in srgb,var(--paper) '+(cover*100)+'%,transparent)';
+      f.shade.style.opacity='1';f.shade.style.boxShadow='none';continue;
+    }
+    if(!prefs.realShadows){f.shade.style.background=back?'var(--paper)':'transparent';f.shade.style.opacity=back?'1':'0';continue}
     if(back){
       f.shade.style.background='var(--paper)';f.shade.style.opacity=premium?String(.90+.07*Math.sin(angle)):'1';
       f.shade.style.boxShadow=premium?'inset 0 0 0 100vmax rgba(0,0,0,'+(.025+.08*Math.sin(angle))+')':'none';
@@ -271,24 +291,28 @@ function finishTurn(commit,velocity=0){
   q.settling=true;q.commitTarget=commit;
   const gripStart=q.grip&&q.pose?{...q.pose}:null;
   if(q.mode==='none'){completeTurn(q,commit);return}
-  const from=q.t,target=commit?1:0,started=performance.now(),factor=prefs.turnSpeed==='slow'?1.25:prefs.turnSpeed==='fast' ? .72:1;
+  const from=q.t,target=commit?1:0,started=performance.now(),premium=q.mode==='premium';
+  const factor=prefs.turnSpeed==='slow'?(premium?1.2:1.25):prefs.turnSpeed==='fast'?(premium?.8:.72):1;
   const speed=clamp(Math.abs(velocity),0,2.4);
-  const duration=clamp((140+340*Math.abs(target-from))*factor/(1+speed*.19),100,620);
+  const finalRadius=Math.max(1,q.w*.025),finalFold=commit?q.u0-Math.PI*finalRadius:q.u1;
+  const remaining=gripStart?clamp(Math.abs(finalFold-gripStart.fold)/(q.span+Math.PI*finalRadius),0,1):Math.abs(target-from);
+  const duration=premium?paperReleaseDuration(remaining,factor,speed,commit):clamp((140+340*Math.abs(target-from))*factor/(1+speed*.19),100,620);
+  // Small bounded inherited velocity, not a large acceleration spike on release.
+  const inherited=commit?Math.max(0,velocity):Math.max(0,-velocity);
+  const slope=clamp(inherited*duration/(Math.max(30,remaining*q.w)*2.5),0,1.35);
+  q.releaseFrame=null;
   function frame(now){
     if(turning!==q)return;
     const p=clamp((now-started)/duration,0,1);
-    let e=1-Math.pow(1-p,3);
-    if(q.mode==='premium'){
-      // Damped approach and a tiny settling motion, bounded within the page endpoints.
-      e=clamp(e+.022*Math.sin(p*Math.PI*2)*(1-p),0,1);
-      q.pressure*=.92;q.velocity*=.86;
+    const e=premium?paperReleaseEase(p,slope):1-Math.pow(1-p,3);
+    if(premium){
+      const dt=q.releaseFrame===null?0:Math.min(50,now-q.releaseFrame);q.releaseFrame=now;
+      q.pressure*=Math.exp(-dt/150);q.velocity*=Math.exp(-dt/110);
     }
-    const finalRadius=Math.max(1,q.w*.025);
-    const finalFold=commit?q.u0-Math.PI*finalRadius:q.u1;
     const pose=gripStart?{radius:gripStart.radius+(finalRadius-gripStart.radius)*e,fold:gripStart.fold+(finalFold-gripStart.fold)*e}:null;
     paint(from+(target-from)*e,pose);
     if(p<1)q.raf=requestAnimationFrame(frame);else{
-      if(q.mode==='premium')quality=frameCost>9?Math.max(16,quality-4):frameCost<3?Math.min(28,quality+2):quality;
+      if(premium)quality=(frameCost>8||frameInterval>23)?Math.max(16,quality-4):(frameCost<3&&frameInterval<19)?Math.min(28,quality+2):quality;
       completeTurn(q,commit);
     }
   }
@@ -316,7 +340,7 @@ function gestureDistance(dx,dy,q){
 }
 function dragScale(q){return Math.min(q.span,q.w*(q.freeTilt?1+.25*Math.min(1,Math.abs(q.ny)/.7):Math.abs(q.ny)>.3?1.25:1))}
 function startGesture(x,y,id,target,button=0){
-  if(turning?.settling&&turning.commitTarget&&turning.t>.90){const q=turning;turnQueue.length=0;completeTurn(q,true)}
+  // Never truncate an in-flight release: the physical sheet must settle first.
   if(button!==0||turning||gesture||prefs.mode!=='page'||!$('library').hidden||!panel.hidden||!$('loading').hidden)return false;
   const rect=stage.getBoundingClientRect(),u=(x-rect.left)/rect.width,v=(y-rect.top)/rect.height;
   if(u<0||u>1||v<0||v>1||!target.closest)return false;
