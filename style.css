@@ -7,3 +7,10 @@
 #stage{touch-action:none}
 #stage:has(#front .oversize){touch-action:pan-y}
 .pdf-zoomed #stage{touch-action:pan-x pan-y}
+
+/* Corner input v2: allow inward vertical/diagonal pulls even over reader chrome. */
+#toolbar,#footer{touch-action:none}
+#progress{touch-action:pan-x}
+body:not(.pdf-zoomed) #stage .pdf-page{touch-action:none;overflow:hidden}
+#stage:has(#front .oversize){touch-action:none}
+#stage .oversize{touch-action:pan-y}

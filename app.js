@@ -37,8 +37,10 @@ async function repaginate(){cancelTurn();if(doc.kind==='pdf'){refreshMode();retu
 // Cylindrical paper curl in an oriented basis: horizontal or diagonal from either corner.
 const STRIPS=28;
 function curlAxis(w,h,dir,vertical){
+  // A corner has a clearly diagonal fold, not just a slight horizontal shear.
   const offset=Math.max(-1,Math.min(1,(vertical-.5)*2));
-  const tilt=Math.sign(offset)*Math.max(0,(Math.abs(offset)-.18)/.82)*Math.PI/5;
+  const magnitude=Math.abs(offset)>=.48?1:Math.max(0,(Math.abs(offset)-.16)/.32);
+  const tilt=Math.sign(offset)*magnitude*Math.PI/4;
   const nx=dir*Math.cos(tilt),ny=Math.sin(tilt),tx=-ny,ty=nx;
   const corners=[[0,0],[w,0],[0,h],[w,h]];
   const u=corners.map(([x,y])=>nx*x+ny*y),v=corners.map(([x,y])=>tx*x+ty*y);
@@ -90,36 +92,81 @@ function dragDistance(dx,dy,q){return -(dx*q.nx+dy*q.ny)}
 function cancelTurn(){if(turning)cancelAnimationFrame(turning.raf);turning=null;curl.style.display='none';cast.style.display='none';front.style.visibility='visible';curl.replaceChildren()}
 function finishTurn(commit){if(!turning)return;const q=turning,from=q.t,target=commit?1:0,started=performance.now(),duration=matchMedia('(prefers-reduced-motion: reduce)').matches?1:Math.max(100,480*Math.abs(target-from));function frame(now){if(turning!==q)return;let p=Math.min(1,(now-started)/duration),e=1-Math.pow(1-p,3);paint(from+(target-from)*e);if(p<1)q.raf=requestAnimationFrame(frame);else{if(commit)index+=q.dir;cancelTurn();renderPage(front,index);updateControls();warmPdf()}}q.raf=requestAnimationFrame(frame)}
 function turn(dir,vertical=.5){if(matchMedia('(prefers-reduced-motion: reduce)').matches){go(index+dir);return}if(beginTurn(dir,vertical))finishTurn(true)}
-let gesture=null;
-stage.addEventListener('pointerdown',e=>{
-  if(e.button!==0||turning||gesture||e.target.closest('.oversize')||(doc.kind==='pdf'&&prefs.pdfzoom>1&&e.target.closest('.pdf-page')))return;
-  const rect=stage.getBoundingClientRect();
-  gesture={x:e.clientX,y:e.clientY,vertical:Math.max(0,Math.min(1,(e.clientY-rect.top)/rect.height)),time:performance.now(),dir:0,id:e.pointerId};
-  stage.setPointerCapture(e.pointerId);
-});
-stage.addEventListener('pointermove',e=>{
-  if(!gesture||e.pointerId!==gesture.id)return;
-  const dx=e.clientX-gesture.x,dy=e.clientY-gesture.y;
-  const corner=Math.abs(gesture.vertical-.5)>.24;
-  if(!gesture.dir&&Math.abs(dx)>9&&Math.abs(dx)>Math.abs(dy)*(corner ? .4 : .7)){
-    const dir=dx<0?1:-1;
-    if(beginTurn(dir,gesture.vertical))gesture.dir=dir;
+let gesture=null,suppressClickUntil=0;
+function cornerIntent(x,y){
+  if(y>.24&&y<.76)return 0;
+  if(x<=.25)return -1;
+  if(x>=.75)return 1;
+  return 0;
+}
+function gestureDistance(dx,dy,q){
+  return dragDistance(dx,dy,q);
+}
+function dragScale(q){return Math.min(q.span,q.w*(Math.abs(q.ny)>.3?1.25:1))}
+function startGesture(x,y,id,target,button=0){
+  if(button!==0||turning||gesture||prefs.mode!=='page'||!$('library').hidden||!panel.hidden||!$('loading').hidden)return false;
+  const rect=stage.getBoundingClientRect(),u=(x-rect.left)/rect.width,v=(y-rect.top)/rect.height;
+  if(u<0||u>1||v<0||v>1||!target.closest)return false;
+  const chrome=!!target.closest('#toolbar,#footer');
+  const corner=cornerIntent(u,v);
+  if(!stage.contains(target)&&!(chrome&&corner))return false;
+  if(target.closest('input,select,textarea,.oversize')||(doc.kind==='pdf'&&prefs.pdfzoom>1&&target.closest('.pdf-page')))return false;
+  gesture={x,y,vertical:corner?(v<.5?0:1):v,corner,chrome,time:performance.now(),dir:0,id};
+  return true;
+}
+function moveGesture(x,y,id){
+  if(!gesture||gesture.id!==id)return false;
+  const g=gesture,dx=x-g.x,dy=y-g.y;
+  if(!g.dir){
+    // At corners the side selects the page direction; a vertical or diagonal pull is valid.
+    let dir=0;
+    if(g.corner){
+      const axis=curlAxis(stage.clientWidth,stage.clientHeight,g.corner,g.vertical);
+      if(gestureDistance(dx,dy,axis)>7&&Math.hypot(dx,dy)>9)dir=g.corner;
+    }else if(Math.abs(dx)>9&&Math.abs(dx)>Math.abs(dy)*.7)dir=dx<0?1:-1;
+    if(dir&&beginTurn(dir,g.vertical))g.dir=dir;
   }
-  if(gesture.dir&&turning)paint(Math.max(0,Math.min(.98,dragDistance(dx,dy,turning)/turning.span*1.18)));
-});
-stage.addEventListener('pointerup',e=>{
-  if(!gesture||e.pointerId!==gesture.id)return;
-  const g=gesture;gesture=null;const dx=e.clientX-g.x,dy=e.clientY-g.y;
+  if(g.dir&&turning){paint(Math.max(0,Math.min(.98,gestureDistance(dx,dy,turning)/dragScale(turning)*1.18)));return true}
+  return false;
+}
+function endGesture(x,y,id,cancel=false){
+  if(!gesture||gesture.id!==id)return false;
+  const g=gesture;gesture=null;
+  const dx=x-g.x,dy=y-g.y;
   if(g.dir&&turning){
-    const distance=dragDistance(dx,dy,turning);
-    finishTurn(distance>turning.span*.22||(distance>30&&performance.now()-g.time<260));return;
+    const distance=gestureDistance(dx,dy,turning);
+    suppressClickUntil=performance.now()+350;
+    finishTurn(!cancel&&(distance>dragScale(turning)*.22||(distance>30&&performance.now()-g.time<260)));
+    return true;
   }
-  if(Math.abs(dx)>12||Math.abs(dy)>12)return;
-  const x=(e.clientX-stage.getBoundingClientRect().left)/stage.clientWidth;
-  if(x<.17)turn(-1,g.vertical);else if(x>.83)turn(1,g.vertical);else document.body.classList.toggle('immersive');
-});
-stage.addEventListener('pointercancel',e=>{if(!gesture||e.pointerId!==gesture.id)return;gesture=null;if(turning)finishTurn(false)});
-stage.addEventListener('lostpointercapture',e=>{if(!gesture||e.pointerId!==gesture.id)return;gesture=null;if(turning)finishTurn(false)});
+  if(cancel||g.chrome||Math.abs(dx)>12||Math.abs(dy)>12)return false;
+  const xRatio=(x-stage.getBoundingClientRect().left)/stage.clientWidth;
+  if(xRatio<.17)turn(-1,g.vertical);else if(xRatio>.83)turn(1,g.vertical);else document.body.classList.toggle('immersive');
+  return true;
+}
+if(window.PointerEvent){
+  document.addEventListener('pointerdown',e=>{
+    if(!e.isPrimary)return;
+    if(startGesture(e.clientX,e.clientY,e.pointerId,e.target,e.button)&&!gesture.chrome){
+      try{stage.setPointerCapture(e.pointerId)}catch{}
+    }
+  },true);
+  document.addEventListener('pointermove',e=>{
+    if(moveGesture(e.clientX,e.clientY,e.pointerId)){if(e.cancelable)e.preventDefault()}
+  },{capture:true,passive:false});
+  document.addEventListener('pointerup',e=>{if(endGesture(e.clientX,e.clientY,e.pointerId)&&e.cancelable)e.preventDefault()},true);
+  document.addEventListener('pointercancel',e=>endGesture(e.clientX,e.clientY,e.pointerId,true),true);
+  stage.addEventListener('lostpointercapture',e=>{if(e.target===stage&&gesture?.id===e.pointerId)endGesture(gesture.x,gesture.y,e.pointerId,true)});
+}else{
+  // Touch fallback for older WebKit versions without Pointer Events.
+  document.addEventListener('touchstart',e=>{if(e.touches.length===1){const t=e.changedTouches[0];startGesture(t.clientX,t.clientY,t.identifier,e.target)}},{capture:true,passive:true});
+  document.addEventListener('touchmove',e=>{for(const t of e.changedTouches)if(moveGesture(t.clientX,t.clientY,t.identifier)&&e.cancelable)e.preventDefault()},{capture:true,passive:false});
+  document.addEventListener('touchend',e=>{for(const t of e.changedTouches)if(endGesture(t.clientX,t.clientY,t.identifier)&&e.cancelable)e.preventDefault()},{capture:true,passive:false});
+  document.addEventListener('touchcancel',e=>{for(const t of e.changedTouches)endGesture(t.clientX,t.clientY,t.identifier,true)},{capture:true,passive:true});
+}
+document.addEventListener('click',e=>{
+  if(performance.now()<suppressClickUntil&&e.target.closest('#stage,#toolbar,#footer')){e.preventDefault();e.stopImmediatePropagation()}
+},true);
 function openLibrary(){$('library').hidden=false;closePanel();document.body.classList.remove('immersive')}function closeLibrary(){$('library').hidden=true}function openPanel(mode){panelMode=mode;panel.hidden=false;$('backdrop').hidden=false;document.body.classList.remove('immersive');if(mode==='settings')showSettings();else if(mode==='search')showSearch();else if(mode==='contents')showContents();else showMenu()}function closePanel(){panel.hidden=true;$('backdrop').hidden=true;panelMode='';activeSearch++}
 function row(label,ico,action,small=''){const b=document.createElement('button');b.className='panel-row';b.innerHTML=icon(ico);const s=document.createElement('span');s.textContent=label;b.append(s);if(small){const x=document.createElement('small');x.textContent=small;b.append(x)}b.onclick=action;return b}
 function showMenu(){$('panelTitle').textContent='Opciones de lectura';panelBody.replaceChildren(row('Contenido','list',()=>openPanel('contents')),row('Buscar en el libro','search',()=>openPanel('search')),row('Temas y configuraciones','sun',()=>openPanel('settings')),row(marks().includes(index)?'Quitar marcador':'Marcar página','bookmark',()=>{markPage();closePanel()}),row('Importar otro documento','upload',()=>{$('fileInput').click();closePanel()}))}

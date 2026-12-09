@@ -57,6 +57,15 @@ Después de desplegar, abre la URL que muestra Pages y comprueba que la bibliote
 
 ## Registro de cambios
 
+### 2026-12-09 · Corrección del gesto de esquina (v2)
+
+- Las cuatro esquinas seleccionan el sentido según el borde de origen y aceptan arrastres verticales hacia el centro o diagonales; no se exige desplazamiento horizontal mínimo en estas zonas. El eje se inclina hasta 45° y se conserva el giro horizontal en el centro.
+- Los eventos se detectan también sobre las zonas de esquina de las barras superior e inferior, sin sustituir las pulsaciones normales de sus botones. Se añade respaldo táctil para WebKit sin Pointer Events, tratamiento de cancelación y supresión del clic accidental después del arrastre.
+- PDF sin zoom permite el gesto diagonal; PDF ampliado conserva su desplazamiento. Se conservan los controles y el modo de desplazamiento vertical.
+- `index.html` versiona las rutas de JavaScript y CSS para evitar reutilizar recursos anteriores tras desplegar.
+- Validación: comprobación matemática de sentido y proyección de los gestos; pendiente prueba visual en Safari/iPhone, documentos reales y comprobación de Pages.
+
+
 ### 2026-12-09 · Curvatura diagonal desde las esquinas
 
 - Motor de 28 tiras orientadas según la altura inicial del gesto: arriba y abajo inclinan el eje hasta 36°, centro conserva el giro recto. Funciona al avanzar y retroceder.
