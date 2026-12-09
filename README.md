@@ -57,6 +57,14 @@ Después de desplegar, abre la URL que muestra Pages y comprueba que la bibliote
 
 ## Registro de cambios
 
+### 2026-12-09 · Curvatura diagonal desde las esquinas
+
+- Motor de 28 tiras orientadas según la altura inicial del gesto: arriba y abajo inclinan el eje hasta 36°, centro conserva el giro recto. Funciona al avanzar y retroceder.
+- La distancia proyectada sobre el eje del doblez controla el progreso; el gesto invertido o insuficiente devuelve la hoja a su posición. La sombra se orienta con el pliegue.
+- Se ajusta `touch-action` para permitir el arrastre diagonal y conservar el desplazamiento de PDF ampliado y bloques desbordados.
+- Validación previa a la publicación: Chromium con pantalla móvil simulada, arrastre con ratón desde las cuatro esquinas y el centro, avance, retroceso y cancelación. Sin errores JavaScript observados. Pendiente verificar en dispositivos físicos, documentos importados y sitio publicado.
+
+
 ### 2026-12-09 · Publicación de Folio v0.1 en Pages
 
 - Se conservó el código fuente del paquete original y su iniciador de Windows.
