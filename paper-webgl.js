@@ -1,4 +1,4 @@
-/* Mi biblioteca — experimental continuous GPU page mesh. No network dependencies. */
+/* Mi biblioteca — Stable Text & Hybrid Rendering 3.1. */
 'use strict';
 (()=>{
  const VERT='attribute vec4 aPos;attribute vec2 aUV;uniform vec2 uSize;uniform float uDepth;varying vec2 vUV;varying float vAngle;varying float vLift;void main(){gl_Position=vec4(aPos.x/uSize.x*2.0-1.0,1.0-aPos.y/uSize.y*2.0,-clamp(aPos.z/uDepth,0.0,0.95),1.0);vUV=aUV;vAngle=aPos.w;vLift=aPos.z/uDepth;}';
@@ -34,12 +34,63 @@
    }
    return out;
  }
+ // Exact half-plane clipping in the material coordinates, before any deformation.
+ // Shared edge intersections are cached per frame so adjoining triangles meet.
+ function flatPolygon(w,h,nx,ny,fold){
+   const corners=[[0,0],[w,0],[w,h],[0,h]],out=[];
+   for(let i=0;i<4;i++){
+     const a=corners[i],b=corners[(i+1)%4],da=nx*a[0]+ny*a[1]-fold,db=nx*b[0]+ny*b[1]-fold;
+     if(da<=0)out.push(a);
+     if((da<0&&db>0)||(da>0&&db<0)){const f=da/(da-db);out.push([a[0]+(b[0]-a[0])*f,a[1]+(b[1]-a[1])*f])}
+   }
+   return out;
+ }
+ function createClipWorkspace(grid){
+   // A clipped triangle adds at most two vertices and outputs at most two triangles.
+   const triangles=grid.indices.length/3,capacity=grid.count+triangles*2;
+   if(capacity>65535)throw Error('Malla demasiado grande');
+   return {positions:new Float32Array(capacity*4),uv:new Float32Array(capacity*2),indices:new Uint16Array(triangles*6),distances:new Float64Array(grid.count),edges:new Map(),poly:new Int32Array(4),count:0,vertices:0};
+ }
+ function clipCurved(grid,q,pose,t,map,work){
+   const {nx,ny,w,h}=q,fold=pose.fold;
+   const xy=grid.xy,indices=grid.indices,dist=work.distances;
+   for(let i=0;i<grid.count;i++)dist[i]=nx*xy[i*2]+ny*xy[i*2+1]-fold;
+   deform(grid,q,pose,t,map);
+   work.positions.set(grid.positions);work.uv.set(grid.uv);work.edges.clear();
+   let used=0,vertices=grid.count;
+   function intersection(a,b){
+     if(Math.abs(dist[a])<1e-10)return a;
+     if(Math.abs(dist[b])<1e-10)return b;
+     const key=Math.min(a,b)*grid.count+Math.max(a,b);
+     if(work.edges.has(key))return work.edges.get(key);
+     const f=dist[a]/(dist[a]-dist[b]),x=xy[a*2]+(xy[b*2]-xy[a*2])*f,y=xy[a*2+1]+(xy[b*2+1]-xy[a*2+1])*f;
+     const i=vertices++;
+     // The hinge is exactly flat, with identical HTML and texture coordinates.
+     work.positions[i*4]=x;work.positions[i*4+1]=y;work.positions[i*4+2]=0;work.positions[i*4+3]=0;
+     work.uv[i*2]=x/w;work.uv[i*2+1]=y/h;work.edges.set(key,i);return i;
+   }
+   for(let k=0;k<indices.length;k+=3){
+     const a=indices[k],b=indices[k+1],c=indices[k+2];
+     if(dist[a]<=0&&dist[b]<=0&&dist[c]<=0)continue;
+     if(dist[a]>=0&&dist[b]>=0&&dist[c]>=0){work.indices[used++]=a;work.indices[used++]=b;work.indices[used++]=c;continue}
+     let n=0,prev=c;
+     for(let j=0;j<3;j++){
+       const next=indices[k+j];
+       if((dist[prev]>0)!==(dist[next]>0)){const p=intersection(prev,next);if(!n||work.poly[n-1]!==p)work.poly[n++]=p}
+       if(dist[next]>0&&(!n||work.poly[n-1]!==next))work.poly[n++]=next;
+       prev=next;
+     }
+     if(n>1&&work.poly[0]===work.poly[n-1])n--;
+     for(let j=1;j<n-1;j++){work.indices[used++]=work.poly[0];work.indices[used++]=work.poly[j];work.indices[used++]=work.poly[j+1]}
+   }
+   work.count=used;work.vertices=vertices;return work;
+ }
  function shader(gl,type,source){const s=gl.createShader(type);gl.shaderSource(s,source);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS)){const msg=gl.getShaderInfoLog(s);gl.deleteShader(s);throw Error(msg)}return s}
  function createRenderer(){
    const canvas=document.createElement('canvas');canvas.className='paper-webgl';canvas.setAttribute('aria-hidden','true');
    const gl=canvas.getContext('webgl',{alpha:true,antialias:true,depth:true,premultipliedAlpha:false,preserveDrawingBuffer:false,powerPreference:'low-power'});
    if(!gl)throw Error('WebGL no disponible');
-   let lost=false,grid=null,quality=1,avg=0,prev=0;
+   let lost=false,grid=null,work=null,quality=1,avg=0,prev=0;
    canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();lost=true});
    canvas.addEventListener('webglcontextrestored',()=>{lost=true});
    const vs=shader(gl,gl.VERTEX_SHADER,VERT),fs=shader(gl,gl.FRAGMENT_SHADER,FRAG),program=gl.createProgram();
@@ -55,18 +106,18 @@
      if(!usable())return false;
      const max=gl.getParameter(gl.MAX_TEXTURE_SIZE);
      if(snapshot.canvas.width>max||snapshot.canvas.height>max)return false;
-     const dpr=Math.min(window.devicePixelRatio||1,1.5,2048/Math.max(q.w,q.h),max/Math.max(q.w,q.h));
+     const dpr=Math.min(window.devicePixelRatio||1,2,2048/Math.max(q.w,q.h),Math.sqrt(2400000/(q.w*q.h)),max/Math.max(q.w,q.h));
      canvas.width=Math.max(1,Math.round(q.w*dpr));canvas.height=Math.max(1,Math.round(q.h*dpr));
      const levels=[[24,40],[40,60],[64,96]],n=levels[quality];
-     grid=createGrid(q.w,q.h,n[0],n[1],q.grip);
+     grid=createGrid(q.w,q.h,n[0],n[1],q.grip);work=createClipWorkspace(grid);
      gl.useProgram(program);gl.viewport(0,0,canvas.width,canvas.height);
      gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,tex);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);
      gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,snapshot.canvas);
-     gl.bindBuffer(gl.ARRAY_BUFFER,uv);gl.bufferData(gl.ARRAY_BUFFER,grid.uv,gl.STATIC_DRAW);
+     gl.bindBuffer(gl.ARRAY_BUFFER,uv);gl.bufferData(gl.ARRAY_BUFFER,work.uv.byteLength,gl.DYNAMIC_DRAW);
      gl.enableVertexAttribArray(aUV);gl.vertexAttribPointer(aUV,2,gl.FLOAT,false,0,0);
-     gl.bindBuffer(gl.ARRAY_BUFFER,pos);gl.bufferData(gl.ARRAY_BUFFER,grid.positions.byteLength,gl.DYNAMIC_DRAW);
+     gl.bindBuffer(gl.ARRAY_BUFFER,pos);gl.bufferData(gl.ARRAY_BUFFER,work.positions.byteLength,gl.DYNAMIC_DRAW);
      gl.enableVertexAttribArray(aPos);gl.vertexAttribPointer(aPos,4,gl.FLOAT,false,0,0);
-     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,idx);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,grid.indices,gl.STATIC_DRAW);
+     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,idx);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,work.indices.byteLength,gl.DYNAMIC_DRAW);
      gl.uniform2f(locations.uSize,q.w,q.h);gl.uniform1f(locations.uDepth,Math.max(q.w,q.h));gl.uniform1i(locations.uPage,0);
      gl.uniform3fv(locations.uPaper,snapshot.paper);
      prev=0;avg=0;
@@ -75,14 +126,15 @@
    function paint(q,pose,t,map,shadows){
      if(!usable()||!grid)return false;
      const now=performance.now();if(prev){const dt=now-prev;if(dt>=5&&dt<=60)avg=avg?avg*.9+dt*.1:dt}prev=now;
-     deform(grid,q,pose,t,map);gl.bindBuffer(gl.ARRAY_BUFFER,pos);gl.bufferSubData(gl.ARRAY_BUFFER,0,grid.positions);
+     clipCurved(grid,q,pose,t,map,work);
+     if(work.count){gl.bindBuffer(gl.ARRAY_BUFFER,pos);gl.bufferSubData(gl.ARRAY_BUFFER,0,work.positions.subarray(0,work.vertices*4));gl.bindBuffer(gl.ARRAY_BUFFER,uv);gl.bufferSubData(gl.ARRAY_BUFFER,0,work.uv.subarray(0,work.vertices*2));gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,idx);gl.bufferSubData(gl.ELEMENT_ARRAY_BUFFER,0,work.indices.subarray(0,work.count));}
      gl.uniform1f(locations.uShadows,shadows?1:0);
      gl.clearColor(0,0,0,0);gl.clearDepth(1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
-     gl.drawElements(gl.TRIANGLES,grid.indices.length,gl.UNSIGNED_SHORT,0);return usable();
+     if(work.count)gl.drawElements(gl.TRIANGLES,work.count,gl.UNSIGNED_SHORT,0);return usable();
    }
-   function end(){if(avg>23)quality=Math.max(0,quality-1);else if(avg>0&&avg<15)quality=Math.min(2,quality+1);grid=null;prev=0;canvas.remove()}
+   function end(){if(avg>23)quality=Math.max(0,quality-1);else if(avg>0&&avg<15)quality=Math.min(2,quality+1);grid=null;work=null;prev=0;canvas.remove()}
    return {canvas,begin,paint,end,usable};
  }
  // Exported for deterministic geometry tests as well as the application.
- window.PaperMesh={createRenderer,createGrid,deform};
+ window.PaperMesh={createRenderer,createGrid,deform,flatPolygon,createClipWorkspace,clipCurved};
 })();

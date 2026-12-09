@@ -65,6 +65,15 @@ Después de desplegar, abre la URL que muestra Pages y comprueba que la bibliote
  
 ## Registro de cambios
 
+### 2026-12-09 · Stable Text & Hybrid Rendering 3.1 (v17)
+
+- En WebGL, la parte plana de la página de avance conserva el nodo HTML original, sin escalarlo, trasladarlo ni sustituirlo por una captura. Se recorta con un polígono obtenido de la misma línea de pliegue que utiliza el motor gráfico. En retroceso se usa una página HTML del contenido anterior recortada de igual manera.
+- El renderizador divide los triángulos que cruzan la línea del pliegue en coordenadas materiales, comparte intersecciones entre aristas y dibuja únicamente la zona doblada. Los vértices nuevos permanecen en el plano exacto del papel, con UV coherentes. Se reutilizan buffers de trabajo; las mallas siguen adaptándose entre giros.
+- Texturas más nítidas hasta DPR 2, límite 2048 px y 2.4 megapíxeles. Para la página actual se captura una copia del DOM visible y se conservan propiedades tipográficas adicionales. La captura sigue siendo una aproximación, especialmente para Word; no se garantiza fidelidad píxel a píxel en la región curva.
+- Se conserva el respaldo CSS, el anclaje al dedo, el retroceso inverso, el límite lateral, los materiales y la PWA. Se limpian recortes al finalizar, cancelar o perder el contexto WebGL.
+- Validación automatizada de sintaxis, recorte, área y coordenadas de las mallas. Pendiente verificación visual en navegador/dispositivo, alineación real de texturas, rendimiento y compatibilidad Safari.
+
+
 ### 2026-12-09 · Verificación de captura WebGL (v16b)
 
 - Corrige el reconocimiento de colores RGB para preparar las texturas. Se comprueba el analizador con RGB real. El panel de animación indica el motor utilizado en el último giro (WebGL o CSS de respaldo) para verificar el funcionamiento en el dispositivo.

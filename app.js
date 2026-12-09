@@ -135,20 +135,20 @@ async function prepareMesh(){
 }
 function meshSnapshot(i){return meshCache.get(meshKey(i))}
 function awaitImage(img){if(img.complete&&img.naturalWidth)return Promise.resolve();return new Promise((resolve,reject)=>{const timer=setTimeout(()=>finish(false),2500);function finish(ok){clearTimeout(timer);img.removeEventListener('load',on);img.removeEventListener('error',off);ok?resolve():reject(Error('Imagen no disponible'))}const on=()=>finish(true),off=()=>finish(false);img.addEventListener('load',on,{once:true});img.addEventListener('error',off,{once:true});if(img.complete)finish(!!img.naturalWidth)})}
-const SNAPSHOT_CSS=['display','position','top','right','bottom','left','width','height','min-width','min-height','max-width','max-height','box-sizing','margin-top','margin-right','margin-bottom','margin-left','padding-top','padding-right','padding-bottom','padding-left','border-top','border-right','border-bottom','border-left','border-radius','border-collapse','border-spacing','table-layout','vertical-align','color','background-color','font-family','font-size','font-weight','font-style','line-height','letter-spacing','text-align','text-indent','text-decoration','white-space','overflow','overflow-wrap','word-break','hyphens','list-style-type','list-style-position','object-fit','object-position','opacity','filter','transform','transform-origin','align-items','justify-content','flex-direction','flex-wrap','gap','text-overflow'];
+const SNAPSHOT_CSS=['display','position','top','right','bottom','left','width','height','min-width','min-height','max-width','max-height','box-sizing','margin-top','margin-right','margin-bottom','margin-left','padding-top','padding-right','padding-bottom','padding-left','border-top','border-right','border-bottom','border-left','border-radius','border-collapse','border-spacing','table-layout','vertical-align','color','background-color','font-family','font-size','font-weight','font-style','line-height','letter-spacing','text-align','text-align-last','text-indent','text-decoration','text-decoration-thickness','font-kerning','font-feature-settings','font-variant','font-stretch','word-spacing','direction','unicode-bidi','white-space','overflow','overflow-wrap','word-break','hyphens','list-style-type','list-style-position','object-fit','object-position','opacity','filter','transform','transform-origin','align-items','justify-content','flex-direction','flex-wrap','gap','text-overflow'];
 async function captureMeshPage(i){
  const w=stage.clientWidth,h=stage.clientHeight;
  if(!w||!h)throw Error('Sin dimensiones');
- const host=document.createElement('div');host.className='sheet mesh-snapshot';
+ const host=i===index&&!turning&&front.childElementCount?front.cloneNode(true):document.createElement('div');host.removeAttribute('id');host.className='sheet mesh-snapshot';host.style.cssText='';host.lang=document.documentElement.lang||'es';
  Object.assign(host.style,{width:w+'px',height:h+'px'});
- renderPage(host,i);document.body.append(host);
+ if(!host.childElementCount)renderPage(host,i);document.body.append(host);
  try{
   if(host.querySelector('.oversize,canvas,video,iframe,svg'))throw Error('Contenido complejo');
   const imgs=[...host.querySelectorAll('img')];await Promise.all(imgs.map(awaitImage));
   const paper=getComputedStyle(host).backgroundColor;
   const rgb=paper.match(/[0-9.]+/g)?.slice(0,3).map(n=>Number(n)/255);
   if(!rgb||rgb.length!==3)throw Error('Color no disponible');
-  const scale=Math.min(devicePixelRatio||1,1.5,1536/Math.max(w,h));
+  const scale=Math.min(devicePixelRatio||1,2,2048/Math.max(w,h),Math.sqrt(2400000/(w*h)));
   const canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(w*scale));canvas.height=Math.max(1,Math.round(h*scale));
   const ctx=canvas.getContext('2d',{willReadFrequently:true});if(!ctx)throw Error('Canvas no disponible');
   ctx.scale(canvas.width/w,canvas.height/h);
@@ -171,6 +171,7 @@ async function captureMeshPage(i){
    // SVG foreignObject keeps DOM layout for simple Word pages; Safari may reject readback.
    // A failed/tainted/empty snapshot is deliberately not eligible for WebGL.
    const clone=host.cloneNode(true),orig=[host,...host.querySelectorAll('*')],copy=[clone,...clone.querySelectorAll('*')];
+   clone.lang=document.documentElement.lang||'es';
    for(let j=0;j<orig.length;j++){
     const from=orig[j],to=copy[j],style=getComputedStyle(from);to.removeAttribute('style');
     for(const prop of SNAPSHOT_CSS){const value=style.getPropertyValue(prop);if(value)to.style.setProperty(prop,value)}
@@ -207,11 +208,25 @@ function beginTurn(dir,vertical=.5,freeTilt=false,grip=null){
   renderPage(behind,baseIndex);curl.replaceChildren();q.movingIndex=movingIndex;
   if(mode==='premium'&&meshWanted()){
     const snapshot=meshSnapshot(movingIndex),renderer=snapshot&&getMeshRenderer();
-    if(renderer)try{if(renderer.begin(q,snapshot)){q.mesh=renderer;curl.append(renderer.canvas)}}catch{renderer.end()}
+    if(renderer)try{if(renderer.begin(q,snapshot)){q.mesh=renderer;prepareHybridFlat(q);curl.append(renderer.canvas)}}catch{renderer.end();q.mesh=null;clearHybridFlat(q)}
   }
   if(!q.mesh)buildCSSScene(q);
-  lastPaperRenderer=q.mesh?'WebGL':meshWanted()?'CSS (respaldo automático)':'CSS';
-  stage.classList.add('turning');front.style.visibility='hidden';curl.style.display='block';cast.style.display=prefs.realShadows&&mode!=='slide'?'block':'none';paint(0);return true;
+  lastPaperRenderer=q.mesh?'WebGL híbrido':meshWanted()?'CSS (respaldo automático)':'CSS';
+  stage.classList.add('turning');front.style.visibility=q.mesh&&q.dir===1?'visible':'hidden';curl.style.display='block';cast.style.display=prefs.realShadows&&mode!=='slide'?'block':'none';paint(0);return true;
+}
+function prepareHybridFlat(q){
+  stage.classList.add('hybrid-turn');
+  if(q.dir===1){q.flat=front;}else{q.flat=document.createElement('div');q.flat.className='sheet hybrid-flat';q.flat.setAttribute('aria-hidden','true');renderPage(q.flat,q.movingIndex);curl.append(q.flat)}
+  q.flat.style.clipPath='inset(0 100% 0 0)';
+}
+function clearHybridFlat(q){
+  if(q?.flat){q.flat.style.removeProperty('clip-path');if(q.flat!==front)q.flat.remove();q.flat=null}
+  stage.classList.remove('hybrid-turn');
+}
+function paintHybridFlat(q,fold){
+  const poly=window.PaperMesh.flatPolygon(q.w,q.h,q.nx,q.ny,fold);
+  const clip=poly.length<3?'inset(0 100% 0 0)':poly.length===4&&fold>=q.u1?'none':'polygon('+poly.map(([x,y])=>x.toFixed(5)+'px '+y.toFixed(5)+'px').join(',')+')';
+  setPaperStyle(q.flat,'clipPath',clip);
 }
 function buildCSSScene(q){
   const {mode,w,h}=q;curl.replaceChildren();
@@ -325,7 +340,8 @@ function paint(progress,pose=null){
   const map=s=>paperMap(s,fold,radius,bend);
   if(q.mesh){
     let ok=false;try{ok=q.mesh.paint(q,q.pose,t,paperMap,prefs.realShadows)}catch{}
-    if(!ok){q.mesh.end();q.mesh=null;lastPaperRenderer='CSS (respaldo automático)';buildCSSScene(q)}
+    if(ok)paintHybridFlat(q,fold);
+    else{q.mesh.end();q.mesh=null;clearHybridFlat(q);front.style.visibility='hidden';lastPaperRenderer='CSS (respaldo automático)';buildCSSScene(q)}
   }
   if(!q.mesh){
   let A=map(fragments[0].a);
@@ -406,7 +422,7 @@ function queueDrag(dx,dy,velocity){
 function cancelTurn(clearQueue=true){
   if(clearQueue){turnQueue.length=0;clearPreview();gesture=null;}
   if(turning){
-    cancelAnimationFrame(turning.raf);cancelAnimationFrame(turning.dragRaf);if(turning.mesh)turning.mesh.end();
+    cancelAnimationFrame(turning.raf);cancelAnimationFrame(turning.dragRaf);if(turning.mesh)turning.mesh.end();clearHybridFlat(turning);
     for(const f of turning.fragments){f.content.replaceChildren();f.shade.style.cssText=''}
   }
   turning=null;curl.style.display='none';cast.style.display='none';front.style.visibility='visible';stage.classList.remove('turning');curl.replaceChildren();
@@ -574,7 +590,7 @@ document.addEventListener('click',e=>{
 function openLibrary(){cancelTurn();$('library').hidden=false;closePanel();document.body.classList.remove('immersive')}function closeLibrary(){$('library').hidden=true;scheduleMesh()}function openPanel(mode){cancelTurn();panelMode=mode;panel.hidden=false;$('backdrop').hidden=false;document.body.classList.remove('immersive');if(mode==='settings')showSettings();else if(mode==='search')showSearch();else if(mode==='contents')showContents();else showMenu()}function closePanel(){panel.hidden=true;$('backdrop').hidden=true;panelMode='';activeSearch++}
 function row(label,ico,action,small=''){const b=document.createElement('button');b.className='panel-row';b.innerHTML=icon(ico);const s=document.createElement('span');s.textContent=label;b.append(s);if(small){const x=document.createElement('small');x.textContent=small;b.append(x)}b.onclick=action;return b}
 function showMenu(){$('panelTitle').textContent='Opciones de lectura';panelBody.replaceChildren(row('Contenido','list',()=>openPanel('contents')),row('Buscar en el libro','search',()=>openPanel('search')),row('Temas y configuraciones','sun',()=>openPanel('settings')),row(marks().includes(index)?'Quitar marcador':'Marcar página','bookmark',()=>{markPage();closePanel()}),row('Importar otro documento','upload',()=>{$('fileInput').click();closePanel()}))}
-function showSettings(){$('panelTitle').textContent='Temas y configuraciones';panelBody.innerHTML=`<div class="settings-top"><div class="seg"><button id="minus" class="smaller" aria-label="Reducir tamaño">A</button><button id="plus" class="larger" aria-label="Aumentar tamaño">A</button></div><div class="seg"><button id="modePage" aria-label="Pasar página">${icon('book')}</button><button id="modeScroll" aria-label="Desplazamiento vertical">${icon('list')}</button></div></div><div class="brightness">${icon('sun')}<input type="range" id="bright" min="0.25" max="1" step=".02" value="${prefs.brightness}" aria-label="Luminosidad">${icon('sun')}</div><div class="themes"></div><button class="custom" id="custom">⚙ Personalizar</button><div id="customArea" class="custom-area" hidden><label>Tipografía<select id="font"><option value="theme">Según el tema</option><option value="serif">Georgia</option><option value="sans">Sistema</option><option value="verdana">Verdana</option></select></label><label>Interlineado<input id="leading" type="range" min="1.2" max="2.1" step=".05" value="${prefs.leading}"></label><label>Márgenes<input id="margins" type="range" min="16" max="70" step="2" value="${prefs.margin||Math.round(Math.min(48,Math.max(23,stage.clientWidth*.067)))}"></label><section class="animation-settings"><strong>Animación de lectura</strong><label>Estilo<select id="turnAnimation"><option value="premium">Curvatura premium</option><option value="classic">Curvatura clásica</option><option value="slide">Deslizamiento</option><option value="none">Sin animación</option></select></label><label>Motor gráfico<select id="paperRenderer"><option value="css">CSS · estable</option><option value="webgl">WebGL · experimental</option></select></label><small class="renderer-note">WebGL utiliza una malla continua cuando la página y el dispositivo lo permiten. CSS es el respaldo automático. <span id="rendererStatus"></span></small><label>Material del papel<select id="paperMaterial"><option value="classic">Clásico</option><option value="thin">Fino y flexible</option><option value="aged">Antiguo</option><option value="thick">Grueso y rígido</option></select></label><label>Velocidad<select id="turnSpeed"><option value="slow">Suave</option><option value="natural">Natural</option><option value="fast">Rápida</option></select></label><label class="animation-check"><input id="turnShadows" type="checkbox">Sombras realistas</label><label class="animation-check"><input id="turnEdges" type="checkbox">Bordes del libro</label><label class="animation-check"><input id="turnSound" type="checkbox">Sonido de papel</label><label class="animation-check"><input id="turnHaptic" type="checkbox">Respuesta háptica (si es compatible)</label></section><button id="reset" class="pill">Restablecer ajustes</button></div>`;
+function showSettings(){$('panelTitle').textContent='Temas y configuraciones';panelBody.innerHTML=`<div class="settings-top"><div class="seg"><button id="minus" class="smaller" aria-label="Reducir tamaño">A</button><button id="plus" class="larger" aria-label="Aumentar tamaño">A</button></div><div class="seg"><button id="modePage" aria-label="Pasar página">${icon('book')}</button><button id="modeScroll" aria-label="Desplazamiento vertical">${icon('list')}</button></div></div><div class="brightness">${icon('sun')}<input type="range" id="bright" min="0.25" max="1" step=".02" value="${prefs.brightness}" aria-label="Luminosidad">${icon('sun')}</div><div class="themes"></div><button class="custom" id="custom">⚙ Personalizar</button><div id="customArea" class="custom-area" hidden><label>Tipografía<select id="font"><option value="theme">Según el tema</option><option value="serif">Georgia</option><option value="sans">Sistema</option><option value="verdana">Verdana</option></select></label><label>Interlineado<input id="leading" type="range" min="1.2" max="2.1" step=".05" value="${prefs.leading}"></label><label>Márgenes<input id="margins" type="range" min="16" max="70" step="2" value="${prefs.margin||Math.round(Math.min(48,Math.max(23,stage.clientWidth*.067)))}"></label><section class="animation-settings"><strong>Animación de lectura</strong><label>Estilo<select id="turnAnimation"><option value="premium">Curvatura premium</option><option value="classic">Curvatura clásica</option><option value="slide">Deslizamiento</option><option value="none">Sin animación</option></select></label><label>Motor gráfico<select id="paperRenderer"><option value="css">CSS · estable</option><option value="webgl">WebGL · experimental</option></select></label><small class="renderer-note">WebGL híbrido conserva el texto HTML en la parte plana y curva solo la zona doblada. CSS es el respaldo automático. <span id="rendererStatus"></span></small><label>Material del papel<select id="paperMaterial"><option value="classic">Clásico</option><option value="thin">Fino y flexible</option><option value="aged">Antiguo</option><option value="thick">Grueso y rígido</option></select></label><label>Velocidad<select id="turnSpeed"><option value="slow">Suave</option><option value="natural">Natural</option><option value="fast">Rápida</option></select></label><label class="animation-check"><input id="turnShadows" type="checkbox">Sombras realistas</label><label class="animation-check"><input id="turnEdges" type="checkbox">Bordes del libro</label><label class="animation-check"><input id="turnSound" type="checkbox">Sonido de papel</label><label class="animation-check"><input id="turnHaptic" type="checkbox">Respuesta háptica (si es compatible)</label></section><button id="reset" class="pill">Restablecer ajustes</button></div>`;
  for(const [id,label,bg,ink] of themes){const b=document.createElement('button');b.className='theme'+(prefs.theme===id?' selected':'');b.style.setProperty('--themebg',bg);b.style.setProperty('--themeink',ink);b.innerHTML=`<b>Aa</b><span>${label}</span>`;b.setAttribute('aria-pressed',String(prefs.theme===id));b.onclick=async()=>{prefs.theme=id;applyPrefs();await repaginate();panelBody.querySelectorAll('.theme').forEach(x=>{const selected=x===b;x.classList.toggle('selected',selected);x.setAttribute('aria-pressed',String(selected))})};panelBody.querySelector('.themes').append(b)}
  const size=async step=>{
   if (doc.kind==='pdf') {
