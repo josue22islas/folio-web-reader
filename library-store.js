@@ -141,7 +141,7 @@ async function render(){
   const controls=node('div','saved-actions');
   controls.append(action('Leer',()=>openBook(book),'pill saved-read'),action(book.favorite?'★ Favorito':'☆ Favorito',async()=>{await patch(book.id,{favorite:!book.favorite});await render()}));
   const cat=node('select','saved-select');options(cat);cat.value=book.category;cat.setAttribute('aria-label','Categoría de '+book.title);cat.onchange=async()=>{try{await patch(book.id,{category:cat.value});await render()}catch(e){api.notify(e.message)}};
-  controls.append(cat,action('Eliminar',async()=>{if(confirm('¿Eliminar la copia local de «'+book.title+'»? Conserva el archivo original. Esta acción no afecta Google Drive.')){await remove(book.id);await render()}}));
+  controls.append(cat,action('Eliminar',async()=>{if(window.DriveLibrary?.isPending(book.id))throw Error('Este libro tiene una subida pendiente. Reintenta la sincronización antes de eliminarlo.');if(confirm('¿Eliminar la copia local de «'+book.title+'»? Conserva el archivo original. Esta acción no afecta Google Drive.')){await remove(book.id);await render()}}));
   card.append(cover,info,controls);grid.append(card);
  }
  const e=await navigator.storage?.estimate?.().catch(()=>null);if(v===revision)$('storageInfo').textContent=e?.quota?'Uso estimado del sitio: '+bytes(e.usage||0)+' de '+bytes(e.quota)+'.':'El navegador puede liberar los datos locales.';
