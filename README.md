@@ -65,6 +65,16 @@ Después de desplegar, abre la URL que muestra Pages y comprueba que la bibliote
  
 ## Registro de cambios
 
+### 2026-12-09 · Google Drive — respaldo explícito (v22)
+
+- Pestaña Nube con configuración local, Google Identity Services OAuth 2.0, permiso limitado drive.file, token temporal en memoria, desconexión y estado de conexión. No se almacenan tokens ni secretos en GitHub. Las credenciales públicas del proyecto (cliente OAuth, clave API restringida y número de proyecto) se introducen en la app.
+- Configuración en Google Cloud: habilitar Google Drive API y Google Picker API; configurar pantalla de consentimiento y usuario de prueba; crear cliente OAuth tipo Aplicación web con origen JavaScript autorizado `https://josue22islas.github.io` (sin ruta); crear clave API restringida a Picker API y referente `https://josue22islas.github.io/*`; obtener número del proyecto. No se requiere secreto de cliente en el navegador. Usar un proyecto propio.
+- Seleccionar carpeta existente vía Picker; con drive.file es necesario vincular explícitamente las subcarpetas por categoría, ya que la autorización de la carpeta superior no otorga acceso a todos sus hijos. Alternativa: crear carpeta administrada por la app y subcarpetas al subir; confirmar para evitar duplicar una carpeta existente. Se comprueba el árbol accesible y el permiso de escritura. Selección y mapas quedan locales y separados por cliente/cuenta/carpeta.
+- Subida explícita por libro con confirmación, archivo original y propiedad SHA-256 para evitar duplicados en la carpeta destino. Catálogo de copias creadas por la app para esa raíz; selección de otros PDF/DOCX con Picker; descarga e importación con el lector existente e IndexedDB. No se sobrescribe ni borra contenido remoto. Las copias locales no se expulsan. No se sincronizan todavía progreso ni marcadores entre dispositivos. La descarga elige la categoría indicada; documentos previamente importados conservan su categoría.
+- Dependencias Google se cargan bajo demanda online; el service worker no guarda solicitudes autenticadas. El lector y almacenamiento local siguen funcionando sin conexión si los recursos están preparados. Límite de 100 MB por archivo; multipart inicial sin reanudación, por lo que una interrupción puede exigir repetir.
+- Pruebas de sintaxis, validación de identificadores, escape de consultas e integración estática. Pendiente configurar un cliente real y probar OAuth, Picker y transferencia en navegador/iOS. No se ha subido ningún libro privado durante el desarrollo.
+
+
 ### 2026-12-09 · Cuadrícula completa de categorías (v21)
 
 - Mis categorías → Ver todas despliega tarjetas para las 15 categorías/subcategorías iniciales y todas las personalizadas, con iconos por temática, nombre, ruta superior cuando corresponde y contador real de libros (incluye descendientes). Ver menos recupera la vista rápida de seis grupos y carpetas personalizadas.

@@ -149,3 +149,17 @@ body:not(.pdf-zoomed) #stage .pdf-page{touch-action:none;overflow:hidden}
 .active-category[hidden]{display:none!important}
 .active-category span{min-width:0;overflow-wrap:anywhere}
 .active-category button{flex-shrink:0;text-decoration:underline;font-size:11px}
+
+/* Google Drive integration, scoped to the cloud page. */
+.drive-panel details{margin:14px 0;border:1px solid #e5e0d6;border-radius:12px;padding:12px}
+.drive-panel summary{cursor:pointer;font-weight:650;font-size:13px;color:#315e56}
+.drive-panel label{display:block;font-size:12px;color:#68736c;margin:10px 0 5px}
+.drive-panel input,.drive-panel select{width:100%;min-width:0;border:1px solid #e5e0d6;border-radius:9px;padding:10px;background:white;color:#203b34;font:inherit;font-size:13px}
+.drive-panel a{font-size:12px;text-decoration:underline;color:#315e56}
+.drive-panel h3{font-size:15px;margin:18px 0 8px;overflow-wrap:anywhere}
+.drive-buttons{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+.drive-panel .pill{font-size:12px;margin:4px 2px}
+.drive-book-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 0;border-top:1px solid #e5e0d6}
+.drive-book-row span{font-size:12px;overflow-wrap:anywhere;min-width:0}
+.drive-book-row button{flex-shrink:0}
+.drive-panel [hidden]{display:none!important}
