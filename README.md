@@ -65,6 +65,14 @@ Después de desplegar, abre la URL que muestra Pages y comprueba que la bibliote
  
 ## Registro de cambios
 
+### 2026-12-09 · Rediseño de biblioteca (v19)
+
+- Recupera la propuesta visual original: crema y verde bosque, encabezado con nube y ajustes, buscador, filtros Todos/Favoritos/Sin conexión, tarjeta Continuar leyendo, seis grupos de categorías con cantidades reales, botón Agregar libro y barra inferior Biblioteca/Lectura/Descargas/Nube.
+- Las categorías conservan la clasificación completa de 15 opciones; Otros agrupa las categorías fuera de los cinco grupos principales. Los mosaicos filtran el catálogo; Ver todas ofrece el selector completo. Se conservan filtros Leyendo/Terminados, edición de categoría, favoritos y eliminación confirmada.
+- Continuar leyendo reabre el libro local más reciente y su progreso; cuando no hay libros, permite abrir la muestra. Descargas muestra las copias locales y la preparación offline; Nube muestra el estado real de OAuth pendiente; ajustes abre almacenamiento y PWA. No se muestran libros ni cantidades ficticias.
+- No se cambia la base de datos IndexedDB, sus claves, los archivos guardados ni el motor de lectura. Se actualiza caché PWA. Validación de sintaxis, referencias de interfaz y lógica de agrupación; pendiente revisión visual/táctil real en iOS y Android.
+
+
 ### 2026-12-09 · Biblioteca local multidocumento (v18)
 
 - Interfaz de importación por categoría, catálogo, búsqueda, favoritos, Leyendo/Terminados, progreso, reapertura y eliminación confirmada.

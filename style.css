@@ -69,3 +69,61 @@ body:not(.pdf-zoomed) #stage .pdf-page{touch-action:none;overflow:hidden}
 .saved-actions .saved-select{flex:1 1 145px;width:auto;font-size:12px;padding:7px}.saved-read{background:#24483f;color:white}
 .saved-empty{padding:12px 0}.library-storage{border-top:1px solid var(--line);margin-top:20px}.cloud-pending{border:1px solid var(--line);border-radius:12px;padding:14px;margin-top:16px}.cloud-pending p{font-size:12px;margin:5px 0 0}
 @media(max-width:420px){.library-search{grid-template-columns:1fr}.library-v18 .library-top{padding:18px 16px}.library-v18 .brand{font-size:21px}.library-v18 .library-body{padding-inline:16px}}
+
+/* Biblioteca v19 — warm cream and forest green dashboard, isolated from the reading theme. */
+.library-v19{--paper:#fff;--ink:#203b34;--muted:#68736c;--bg:#f5f1e9;--line:#e5e0d6;background:var(--bg);color:var(--ink);padding-bottom:calc(76px + env(safe-area-inset-bottom));}
+.library-v19 .library-top{position:sticky;top:0;z-index:2;background:#f5f1e9f5;backdrop-filter:blur(14px);padding:max(16px,env(safe-area-inset-top)) max(20px,calc((100% - 660px)/2)) 14px;gap:10px}
+.library-v19 .brand{font:650 clamp(20px,5vw,26px)/1.15 Georgia,serif;letter-spacing:-.04em;color:#24483f;display:flex;gap:9px;align-items:center;white-space:nowrap}
+.library-v19 .brand svg{width:24px;height:24px;flex:none}
+.library-head-actions{display:flex;align-items:center;gap:6px}
+.library-head-actions button{display:grid;place-items:center;width:38px;height:38px;border:1px solid #e5e0d6;border-radius:50%;background:#fff;color:#315e56}
+.library-head-actions svg{width:20px;height:20px}
+.library-v19 .library-body{max-width:700px;padding:6px 20px 24px;margin:0 auto}
+.library-v19 h2{font:650 18px/1.3 system-ui,sans-serif;margin:0 0 12px;letter-spacing:-.025em;color:#24483f}
+.library-searchbox{display:flex;align-items:center;gap:10px;background:white;border:1px solid #e7e1d8;border-radius:13px;padding:12px 14px;color:#6c786f}
+.library-searchbox svg{width:20px;height:20px;flex:none}
+.library-searchbox input{border:0;background:transparent;outline:none;min-width:0;width:100%;font:inherit;color:#203b34}
+.library-searchbox:focus-within{outline:2px solid #54826e;outline-offset:2px}
+.library-v19 .library-filters{padding:14px 0 22px}
+.library-v19 .library-filters .pill{font-size:12px;padding:9px 14px;background:#e8e3d9;color:#24483f}
+.library-v19 .library-filters .pill[aria-pressed=true]{background:#24483f;color:white}
+.library-v19 .recent-book{background:white;border:1px solid #e9e3d9;border-radius:15px;padding:15px;gap:12px;display:flex;align-items:center;width:100%;text-align:left}
+.library-v19 .recent-book .cover{background:#315e56;color:#f4e5bc;width:65px;height:93px;border-radius:5px 10px 10px 5px}
+.library-v19 .recent-info{min-width:0;flex:1;display:grid;gap:5px}
+.library-v19 .recent-info strong{font-size:15px;line-height:1.3;white-space:normal;overflow-wrap:anywhere}
+.library-v19 .recent-info small{font-size:11px;color:#68736c}
+.library-v19 .recent-info progress{width:100%;height:5px;accent-color:#398b73}
+.library-v19 .recent-info .recent-offline{color:#398b73;font-weight:600}
+.library-v19 .recent-book>svg{width:17px;height:17px;flex:none}
+.library-categories{margin:24px 0 18px}
+.section-heading{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.section-heading button{font-size:12px;color:#315e56;text-decoration:underline;text-underline-offset:3px}
+.category-tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}
+.category-tile{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;min-height:100px;padding:12px 5px;background:white;border:1px solid #e8e2d7;border-radius:13px;color:#315e56}
+.category-tile svg{width:24px;height:24px}
+.category-tile strong{font-size:12px;overflow-wrap:anywhere}
+.category-tile small{font-size:11px;color:#737b73}
+.category-tile[aria-pressed=true]{background:#e0ece4;border-color:#527a66}
+.category-filter{display:grid;gap:6px;font-size:12px;margin:12px 0;color:#68736c}
+.category-filter select,.library-v19 .library-import select,.library-v19 .saved-select,.library-v19 #readingFilter{max-width:100%;min-width:0;background:white;border:1px solid #e5e0d6;color:#203b34;padding:9px;border-radius:9px;font:inherit}
+.library-v19 #readingFilter{font-size:11px;max-width:155px}
+.add-book{width:100%;display:flex;justify-content:center;align-items:center;gap:8px;background:#24483f;color:white;border-radius:12px;padding:14px;font-weight:650;font-size:14px}
+.add-book svg{width:18px;height:18px}
+.library-v19 .library-import{margin-top:10px;background:white;border:1px solid #e8e2d7;border-radius:13px;padding:13px}
+.library-v19 .dropzone{margin:0;min-height:110px;border-radius:12px;color:#315e56}
+.library-v19 .dropzone svg{width:24px;height:24px}
+.library-v19 .saved-library{margin-top:24px}
+.library-v19 .saved-library h2{margin:0}
+.library-v19 .saved-book{border-color:#e8e2d7}
+.library-v19 .saved-empty{font-size:13px;color:#68736c}
+.library-v19 .privacy{font-size:12px;color:#68736c}
+.library-v19 .cloud-pending{background:white;padding:22px;margin-top:10px}
+.library-v19 .cloud-pending>svg{width:30px;height:30px;color:#68736c;margin-bottom:10px}
+.library-v19 .cloud-pending p{line-height:1.6;font-size:14px}
+.library-v19 .library-storage{margin-top:24px}
+.library-nav{position:fixed;z-index:11;left:0;right:0;bottom:0;display:flex;justify-content:center;gap:0;background:#fff;border-top:1px solid #e8e2d7;padding:10px max(12px,calc((100% - 680px)/2)) calc(10px + env(safe-area-inset-bottom));box-shadow:0 -3px 16px #203b3408}
+.library-nav button{flex:1;min-width:0;max-width:170px;display:grid;justify-items:center;gap:4px;font-size:10px;color:#778078;line-height:1.3}
+.library-nav button svg{width:22px;height:22px}
+.library-nav button[aria-current=page]{color:#24483f;font-weight:650}
+.library-v19 button:focus-visible{outline:2px solid #54826e;outline-offset:2px}
+@media(max-width:360px){.library-v19 .library-body{padding-inline:13px}.library-v19 .library-top{padding-inline:13px}.library-head-actions button{width:33px;height:33px}.category-tiles{gap:6px}.category-tile{min-height:92px}}
