@@ -65,6 +65,15 @@ Después de desplegar, abre la URL que muestra Pages y comprueba que la bibliote
  
 ## Registro de cambios
 
+### 2026-12-09 · Biblioteca local multidocumento (v18)
+
+- Interfaz de importación por categoría, catálogo, búsqueda, favoritos, Leyendo/Terminados, progreso, reapertura y eliminación confirmada.
+- IndexedDB: metadatos y originales en almacenes separados con escritura transaccional; SHA-256 cuando Web Crypto está disponible. Se valida el documento antes de guardarlo. Si falla el guardado, se permite leer con aviso. Límite por archivo: 100 MB.
+- Progreso y marcadores locales, almacenamiento estimado, solicitud de persistencia y preparación offline de dependencias PDF/Word mediante el service worker. No se eliminan libros automáticamente mientras no exista respaldo en la nube.
+- Se mantienen lector, animaciones CSS/WebGL y PWA. No se publican identificadores de carpetas privadas, archivos ni secretos. Google Drive aún no está conectado: OAuth y sincronización pendientes.
+- Validación de sintaxis, filtros y conexiones estáticas. Pendiente prueba real de importación, IndexedDB, cuota y modo avión en iOS/Android.
+
+
 ### 2026-12-09 · Stable Text & Hybrid Rendering 3.1 (v17)
 
 - En WebGL, la parte plana de la página de avance conserva el nodo HTML original, sin escalarlo, trasladarlo ni sustituirlo por una captura. Se recorta con un polígono obtenido de la misma línea de pliegue que utiliza el motor gráfico. En retroceso se usa una página HTML del contenido anterior recortada de igual manera.

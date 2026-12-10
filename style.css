@@ -51,3 +51,21 @@ body:not(.pdf-zoomed) #stage .pdf-page{touch-action:none;overflow:hidden}
 #stage.hybrid-turn #curl{z-index:3}
 .hybrid-flat{position:absolute;inset:0;pointer-events:none}
 .paper-webgl{z-index:1}
+
+/* Local multidocument library */
+.library-v18 .library-body{padding-top:20px;padding-bottom:max(32px,env(safe-area-inset-bottom))}
+.library-v18 h1{font-size:clamp(40px,7vw,58px);margin:12px 0}
+.library-v18 h2{font-size:20px;letter-spacing:-.02em;margin:24px 0 6px}
+.library-import{display:grid;gap:8px;margin-top:22px}.library-import label{font-size:12px;color:var(--muted)}
+.library-import select,.library-search input,.library-search select,.saved-select{width:100%;min-width:0;background:var(--paper);border:1px solid var(--line);color:var(--ink);padding:11px;border-radius:10px;font:inherit}
+.library-v18 .dropzone{margin-top:0;min-height:156px}.library-v18 .recent{margin-top:25px}
+.library-search{display:grid;gap:8px;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr)}
+.library-filters{display:flex;gap:6px;overflow:auto;padding:12px 0;scrollbar-width:none}.library-filters [aria-pressed=true]{background:#24483f;color:#fff}
+.saved-book{display:grid;grid-template-columns:60px minmax(0,1fr);gap:12px;padding:14px;margin-bottom:10px;background:var(--paper);border:1px solid var(--line);border-radius:15px}
+.saved-cover{height:84px;border-radius:4px 9px 9px 4px;background:#315e56;color:#f7e8c3;display:grid;place-items:center;font-weight:650;font-size:12px;box-shadow:inset 4px 0 #0002}
+.saved-info{display:grid;gap:4px;min-width:0}.saved-title{overflow-wrap:anywhere;font-weight:650;font-size:15px}
+.saved-meta{font-size:11px;color:var(--muted);overflow-wrap:anywhere}.saved-progress{width:100%;height:5px;accent-color:#398b73}
+.saved-actions{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px;align-items:center}.saved-actions .pill{font-size:12px;padding:8px 11px}
+.saved-actions .saved-select{flex:1 1 145px;width:auto;font-size:12px;padding:7px}.saved-read{background:#24483f;color:white}
+.saved-empty{padding:12px 0}.library-storage{border-top:1px solid var(--line);margin-top:20px}.cloud-pending{border:1px solid var(--line);border-radius:12px;padding:14px;margin-top:16px}.cloud-pending p{font-size:12px;margin:5px 0 0}
+@media(max-width:420px){.library-search{grid-template-columns:1fr}.library-v18 .library-top{padding:18px 16px}.library-v18 .brand{font-size:21px}.library-v18 .library-body{padding-inline:16px}}
