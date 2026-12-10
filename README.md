@@ -65,6 +65,14 @@ Después de desplegar, abre la URL que muestra Pages y comprueba que la bibliote
  
 ## Registro de cambios
 
+### 2026-12-09 · Categorías personalizadas (v20)
+
+- Mis categorías → + Nueva: permite crear carpetas de clasificación y subcategorías de hasta cuatro niveles. La nueva categoría aparece como mosaico con contador real, en el filtro y en los selectores de importación y reasignación de libros.
+- IndexedDB versión 2 agrega únicamente el almacén `categories`, con clave de ruta normalizada para evitar duplicados; conserva `books` y `files` sin borrarlos. Los nombres admiten 1–60 caracteres y se validan antes de la escritura. El guardado funciona localmente sin internet.
+- No se crean carpetas en Google Drive desde la PWA hasta conectar OAuth; el formulario indica esa limitación. Los nombres de categorías existentes se mantienen y no se altera el lector.
+- Validación de sintaxis, referencias y reglas de nombres/jerarquía. Pendientes pruebas reales de migración IndexedDB y persistencia en iPhone.
+
+
 ### 2026-12-09 · Rediseño de biblioteca (v19)
 
 - Recupera la propuesta visual original: crema y verde bosque, encabezado con nube y ajustes, buscador, filtros Todos/Favoritos/Sin conexión, tarjeta Continuar leyendo, seis grupos de categorías con cantidades reales, botón Agregar libro y barra inferior Biblioteca/Lectura/Descargas/Nube.
