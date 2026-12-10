@@ -145,10 +145,11 @@ body:not(.pdf-zoomed) #stage .pdf-page{touch-action:none;overflow:hidden}
 /* Expanded categories remain in the same card grid, with visible active filter. */
 .library-v19 .category-tile{min-width:0;text-align:center;padding:12px 7px}
 .library-v19 .category-tile strong{line-height:1.25;max-width:100%}
-.active-category{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:12px;border:1px solid #d6e1d7;background:#eef3ed;border-radius:10px;padding:9px 11px;color:#315e56;font-size:12px}
+.active-category{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin-top:12px;border:1px solid #d6e1d7;background:#eef3ed;border-radius:10px;padding:9px 11px;color:#315e56;font-size:12px}
 .active-category[hidden]{display:none!important}
 .active-category span{min-width:0;overflow-wrap:anywhere}
 .active-category button{flex-shrink:0;text-decoration:underline;font-size:11px}
+.active-category #deleteCategory{color:#9b3434}
 
 /* Google Drive integration, scoped to the cloud page. */
 .drive-panel details{margin:14px 0;border:1px solid #e5e0d6;border-radius:12px;padding:12px}

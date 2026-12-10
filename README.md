@@ -1,12 +1,18 @@
 # Mi biblioteca — lector web de PDF y DOCX (v0.1)
 
+## Google Drive V26: categorías locales y comprobaciones
+
+Una categoría personalizada vacía puede eliminarse desde **Mis categorías → seleccionar categoría → Eliminar categoría local**. La app impide eliminarla si contiene libros o subcategorías. Esta acción no elimina su carpeta de Google Drive ni archivos remotos. Los cambios se notifican a las otras pestañas abiertas.
+
+Prueba real de V25 en Chrome y GitHub Pages: al crear **Prueba actualización entre pestañas** en una pestaña, apareció en la segunda sin recargar; un PDF importado en la primera apareció también en el catálogo de la segunda. La comprobación del borrado cruzado no se completó porque la herramienta de navegador dejó de responder tras aceptar el diálogo de confirmación. Tampoco se verificó aún un borrado remoto con la consulta periódica. Archivos modificados en V26: `library-store.js`, `index.html`, `style.css`, `sw.js` y este README. Registro de cambios: V26, 2026-12-09.
+
 ## Google Drive V25: actualización automática
 
 Los cambios en libros y categorías locales se notifican de inmediato a las demás pestañas abiertas del mismo navegador mediante `BroadcastChannel` (con respaldo del evento `storage`). El catálogo local y la sección Nube se vuelven a dibujar al recibir el aviso. La lectura y los archivos originales se conservan en IndexedDB.
 
 Mientras Nube está visible y la sesión OAuth sigue vigente, la PWA consulta Drive cada 15 segundos y también al volver a la pestaña o recuperar la conexión. Así refleja copias creadas o eliminadas desde otro lugar sin pulsar **Actualizar copias**. Revisa las carpetas vinculadas cada minuto; si una fue eliminada o dejó de estar dentro de la biblioteca, retira su vínculo local y avisa para volver a elegirla. No borra libros ni categorías locales por un cambio remoto.
 
-GitHub Pages es un sitio estático, por lo que esta actualización de Drive es periódica y no una notificación instantánea del servidor. Solo ve los archivos autorizados para la PWA con `drive.file`; las categorías de Drive sin vincular no aparecen automáticamente. Tras recargar la página se debe renovar la sesión OAuth para reanudar la consulta. Archivos modificados: `library-store.js`, `drive-library.js`, `index.html`, `sw.js` y este README. Registro de cambios: V25, 2026-12-09. Pruebas: sintaxis JavaScript, revisión del diff y pruebas de cambios entre pestañas y Drive documentadas al completar la publicación.
+GitHub Pages es un sitio estático, por lo que esta actualización de Drive es periódica y no una notificación instantánea del servidor. Solo ve los archivos autorizados para la PWA con `drive.file`; las categorías de Drive sin vincular no aparecen automáticamente. Tras recargar la página se debe renovar la sesión OAuth para reanudar la consulta. Archivos modificados: `library-store.js`, `drive-library.js`, `index.html`, `sw.js` y este README. Registro de cambios: V25, 2026-12-09. Pruebas: sintaxis JavaScript, revisión del diff y creación/importación entre pestañas en Chrome; borrado remoto pendiente de prueba real.
 
 ## Google Drive V24: configuración y estado
 

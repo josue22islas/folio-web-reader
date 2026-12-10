@@ -48,6 +48,18 @@ async function createCategory(name,parent){
  }catch(e){done({error:e.message})}};
  }).then(result=>{if(result?.error)throw Error(result.error);return result});
 }
+async function removeCategory(path){
+ if(!customCategories.includes(path))throw Error('Solo puedes eliminar categorías personalizadas.');
+ const result=await tx(['categories','books'],'readwrite',(t,done)=>{
+  const request=t.objectStore('books').getAll();
+  request.onsuccess=()=>{
+   if(request.result.some(book=>inCategory(book,path))||categories.some(c=>c.startsWith(path+' / '))){done('La categoría contiene libros o subcategorías. Muévelos primero.');return}
+   t.objectStore('categories').delete(normalize(path));done('');
+  };
+ },false);
+ if(result)throw Error(result);
+ announce();
+}
 async function loadCategories(){
  const saved=await read('categories');customCategories=saved.map(c=>c.path).sort((a,b)=>a.localeCompare(b,'es'));
  categories.splice(0,categories.length,...defaultCategories,...customCategories);
@@ -134,6 +146,7 @@ async function render(){
    tile.setAttribute('aria-pressed',String($('bookCategory').value===tile.dataset.category));
  }
  const selected=$('bookCategory').value;$('activeCategory').hidden=!selected;$('activeCategoryName').textContent=selected==='@other'?'Otros':selected;
+ $('deleteCategory').hidden=!customCategories.includes(selected);
  const state=$('readingFilter').value;
  const shown=books.filter(b=>matches(b,view==='downloads'?'':$('bookSearch').value.trim(),view==='downloads'?'':$('bookCategory').value,view==='downloads'?'offline':filter)&&matches(b,'','',state));
  grid.replaceChildren();
@@ -167,6 +180,7 @@ function init(handlers){api=handlers;syncOptions();window.addEventListener('foli
  $('readingFilter').onchange=render;
  $('showAllCategories').onclick=()=>{allCategoriesVisible=!allCategoriesVisible;$('showAllCategories').textContent=allCategoriesVisible?'Ver menos':'Ver todas';$('showAllCategories').setAttribute('aria-expanded',String(allCategoriesVisible));render()};
  $('clearCategory').onclick=()=>{$('bookCategory').value='';render()};
+ $('deleteCategory').onclick=async()=>{const path=$('bookCategory').value;if(!customCategories.includes(path))return;if(!confirm('¿Eliminar la categoría local «'+path+'»? La carpeta de Google Drive y los archivos remotos se conservan.'))return;try{await removeCategory(path);$('bookCategory').value='';await render();api.notify('Categoría local eliminada.')}catch(e){api.notify(e.message||'No se pudo eliminar la categoría.')}};
  $('categoryTiles').onclick=e=>{const b=e.target.closest('[data-category]');if(!b)return;$('bookCategory').value=$('bookCategory').value===b.dataset.category?'':b.dataset.category;if(categories.includes($('bookCategory').value))$('importCategory').value=$('bookCategory').value;render()};
  $('newCategory').onclick=()=>{const form=$('categoryForm');form.hidden=!form.hidden;$('newCategory').setAttribute('aria-expanded',String(!form.hidden));if(!form.hidden){const current=$('bookCategory').value;$('categoryParent').value=categories.includes(current)&&current.split(' / ').length<4?current:'';$('categoryName').focus()}};
  $('cancelCategory').onclick=()=>{$('categoryForm').hidden=true;$('newCategory').setAttribute('aria-expanded','false');$('categoryError').textContent='';$('newCategory').focus()};
