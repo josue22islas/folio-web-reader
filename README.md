@@ -65,6 +65,13 @@ Después de desplegar, abre la URL que muestra Pages y comprueba que la bibliote
  
 ## Registro de cambios
 
+### 2026-12-09 · Cuadrícula completa de categorías (v21)
+
+- Mis categorías → Ver todas despliega tarjetas para las 15 categorías/subcategorías iniciales y todas las personalizadas, con iconos por temática, nombre, ruta superior cuando corresponde y contador real de libros (incluye descendientes). Ver menos recupera la vista rápida de seis grupos y carpetas personalizadas.
+- Cada tarjeta mantiene el filtro y selecciona la categoría de la próxima importación. Se añade una indicación de categoría activa con Quitar filtro, incluso si se contrae la cuadrícula. Las categorías personalizadas sin icono temático utilizan carpeta.
+- No se cambia IndexedDB, la organización de archivos, el lector ni los permisos de Drive. Se actualiza la caché PWA. Pruebas de lógica de cuadrícula, iconos, sintaxis y referencias HTML; pendiente comprobación visual en dispositivo.
+
+
 ### 2026-12-09 · Categorías personalizadas (v20)
 
 - Mis categorías → + Nueva: permite crear carpetas de clasificación y subcategorías de hasta cuatro niveles. La nueva categoría aparece como mosaico con contador real, en el filtro y en los selectores de importación y reasignación de libros.
