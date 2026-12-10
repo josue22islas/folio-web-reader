@@ -288,3 +288,12 @@ Después de desplegar, abre la URL que muestra Pages y comprueba que la bibliote
 - https://mozilla.github.io/pdf.js/
 - https://github.com/mwilliamson/mammoth.js
 - https://github.com/cure53/DOMPurify
+
+
+### 2026-12-10 · Real Paper Physics 4.0 — Rust experimental (v27)
+
+- Conserva los cambios de Drive y lector existentes. Motor adicional Rust + WebGL, con selección Aa → Personalizar → Motor gráfico. El HTML plano sigue nativo y la zona curva usa WebGL.
+- rust-paper contiene el núcleo Rust sin dependencias: perfil de papel de 96 muestras, deformación, recorte exacto de triángulos, vértices compartidos y buffers reutilizables. El puente paper-rust.js comparte vistas de memoria WASM con JavaScript; copia inicial de malla y subida GPU siguen necesarias. Si el binario falta, no compila o falla durante el giro, usa WebGL/JS; CSS sigue como respaldo de WebGL.
+- Perfilador: tiempo medio de geometría y promedio de intervalo de fotogramas del último giro WebGL; no equivale a una medida de GPU ni a una garantía de FPS. Se conserva la calidad adaptativa y caché de texturas anteriores. WASM se cachea después de una descarga exitosa; no impide instalar la PWA si falta.
+- Compilar: rustup target add wasm32-unknown-unknown; cargo test --manifest-path rust-paper/Cargo.toml; cargo build --manifest-path rust-paper/Cargo.toml --release --target wasm32-unknown-unknown; copiar rust-paper/target/wasm32-unknown-unknown/release/paper_physics.wasm a paper-physics.wasm en la raíz. El flujo de GitHub Actions compila y genera el artefacto; debe publicarse el binario en main para Pages. 
+- Pendiente: confirmar compilación y paridad real del binario, comparar tiempos en Safari/Android y decidir si merece migrar deformación a vertex shaders o introducir SIMD explícito. No se activa Rust por defecto ni se promete mejora de FPS.

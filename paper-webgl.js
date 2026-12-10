@@ -90,7 +90,7 @@
    const canvas=document.createElement('canvas');canvas.className='paper-webgl';canvas.setAttribute('aria-hidden','true');
    const gl=canvas.getContext('webgl',{alpha:true,antialias:true,depth:true,premultipliedAlpha:false,preserveDrawingBuffer:false,powerPreference:'low-power'});
    if(!gl)throw Error('WebGL no disponible');
-   let lost=false,grid=null,work=null,quality=1,avg=0,prev=0;
+   let lost=false,grid=null,work=null,quality=1,avg=0,prev=0,rust=null,geometryTotal=0,frames=0;
    canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();lost=true});
    canvas.addEventListener('webglcontextrestored',()=>{lost=true});
    const vs=shader(gl,gl.VERTEX_SHADER,VERT),fs=shader(gl,gl.FRAGMENT_SHADER,FRAG),program=gl.createProgram();
@@ -102,14 +102,14 @@
    gl.useProgram(program);gl.disable(gl.CULL_FACE);gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);
    gl.bindTexture(gl.TEXTURE_2D,tex);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
    function usable(){return !lost&&!gl.isContextLost()}
-   function begin(q,snapshot){
+   function begin(q,snapshot,wantRust=false){
      if(!usable())return false;
      const max=gl.getParameter(gl.MAX_TEXTURE_SIZE);
      if(snapshot.canvas.width>max||snapshot.canvas.height>max)return false;
      const dpr=Math.min(window.devicePixelRatio||1,2,2048/Math.max(q.w,q.h),Math.sqrt(2400000/(q.w*q.h)),max/Math.max(q.w,q.h));
      canvas.width=Math.max(1,Math.round(q.w*dpr));canvas.height=Math.max(1,Math.round(q.h*dpr));
      const levels=[[24,40],[40,60],[64,96]],n=levels[quality];
-     grid=createGrid(q.w,q.h,n[0],n[1],q.grip);work=createClipWorkspace(grid);
+     grid=createGrid(q.w,q.h,n[0],n[1],q.grip);work=createClipWorkspace(grid);if(rust){rust.end();rust=null}if(wantRust)try{rust=window.PaperRust?.create(grid)||null}catch{} geometryTotal=0;frames=0;
      gl.useProgram(program);gl.viewport(0,0,canvas.width,canvas.height);
      gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,tex);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);
      gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,snapshot.canvas);
@@ -126,15 +126,16 @@
    function paint(q,pose,t,map,shadows){
      if(!usable()||!grid)return false;
      const now=performance.now();if(prev){const dt=now-prev;if(dt>=5&&dt<=60)avg=avg?avg*.9+dt*.1:dt}prev=now;
-     clipCurved(grid,q,pose,t,map,work);
-     if(work.count){gl.bindBuffer(gl.ARRAY_BUFFER,pos);gl.bufferSubData(gl.ARRAY_BUFFER,0,work.positions.subarray(0,work.vertices*4));gl.bindBuffer(gl.ARRAY_BUFFER,uv);gl.bufferSubData(gl.ARRAY_BUFFER,0,work.uv.subarray(0,work.vertices*2));gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,idx);gl.bufferSubData(gl.ELEMENT_ARRAY_BUFFER,0,work.indices.subarray(0,work.count));}
+     const start=performance.now();let data=null;if(rust)try{data=rust.frame(q,pose,t)}catch{rust.end();rust=null}if(!data)data=clipCurved(grid,q,pose,t,map,work);geometryTotal+=performance.now()-start;frames++;
+     if(data.count){gl.bindBuffer(gl.ARRAY_BUFFER,pos);gl.bufferSubData(gl.ARRAY_BUFFER,0,data.positions.subarray(0,data.vertices*4));gl.bindBuffer(gl.ARRAY_BUFFER,uv);gl.bufferSubData(gl.ARRAY_BUFFER,0,data.uv.subarray(0,data.vertices*2));gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,idx);gl.bufferSubData(gl.ELEMENT_ARRAY_BUFFER,0,data.indices.subarray(0,data.count));}
      gl.uniform1f(locations.uShadows,shadows?1:0);
      gl.clearColor(0,0,0,0);gl.clearDepth(1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
-     if(work.count)gl.drawElements(gl.TRIANGLES,work.count,gl.UNSIGNED_SHORT,0);return usable();
+     if(data.count)gl.drawElements(gl.TRIANGLES,data.count,gl.UNSIGNED_SHORT,0);return usable();
    }
-   function end(){if(avg>23)quality=Math.max(0,quality-1);else if(avg>0&&avg<15)quality=Math.min(2,quality+1);grid=null;work=null;prev=0;canvas.remove()}
-   return {canvas,begin,paint,end,usable};
+   function end(){if(frames)lastProfile={engine:rust?'Rust/WASM':'WebGL/JS',geometryMs:geometryTotal/frames,intervalMs:avg,frames};if(rust){rust.end();rust=null}if(avg>23)quality=Math.max(0,quality-1);else if(avg>0&&avg<15)quality=Math.min(2,quality+1);grid=null;work=null;prev=0;canvas.remove()}
+   return {canvas,begin,paint,end,usable,engine:()=>rust?'rust':'js'};
  }
  // Exported for deterministic geometry tests as well as the application.
- window.PaperMesh={createRenderer,createGrid,deform,flatPolygon,createClipWorkspace,clipCurved};
+ let lastProfile=null;
+ window.PaperMesh={lastProfile:()=>lastProfile,createRenderer,createGrid,deform,flatPolygon,createClipWorkspace,clipCurved};
 })();
