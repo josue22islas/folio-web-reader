@@ -87,6 +87,23 @@ async function mapCategory(){
  const cat=$('driveCategory').value;
  await choose(true,async id=>{const f=await verifyFolder(id);if(!await isDescendant(f.id,root.id))throw Error('Elige una carpeta dentro de tu biblioteca vinculada.');if(f.name!==cat.split(' / ').pop())throw Error('Selecciona la carpeta que corresponde a '+cat+'.');putMapping(cat,f.id);render();status('Carpeta vinculada: '+cat)});
 }
+async function createCategoryFolder(){
+ if(!root)throw Error('Primero vincula la carpeta principal.');
+ const cat=$('driveCategory').value;
+ if(!window.LocalLibrary?.categories.includes(cat))throw Error('Selecciona una categoría local válida.');
+ if(getMappings()[cat])throw Error('Esta categoría ya tiene una carpeta vinculada.');
+ const parts=cat.split(' / '),name=parts.pop(),parentCategory=parts.join(' / ');
+ const parent=parentCategory?getMappings()[parentCategory]:root.id;
+ if(!parent)throw Error('Primero vincula la carpeta de «'+parentCategory+'».');
+ await verifyFolder(parent);
+ if(!await isDescendant(parent,root.id))throw Error('La carpeta principal de esta categoría fue movida. Vincúlala otra vez.');
+ const found=await list(quote(parent)+' in parents and mimeType = '+quote(FOLDER)+' and name = '+quote(name));
+ if(found.length)throw Error('Ya hay una carpeta accesible con ese nombre. Vincúlala para evitar duplicados.');
+ if(!confirm('¿Crear «'+name+'» en Google Drive para la categoría «'+cat+'»? Si ya existe una carpeta con ese nombre, usa Vincular carpeta para evitar duplicados.'))return;
+ const created=await folder(name,parent,{folioCategory:'1',folioRoot:root.id});
+ if(!created?.id)throw Error('Google no confirmó la creación de la carpeta.');
+ putMapping(cat,created.id);render();status('Carpeta creada y vinculada: '+cat);
+}
 async function targetCategory(category){
  if(!root)throw Error('Selecciona la carpeta principal.');
  const mapped=getMappings()[category];
@@ -155,7 +172,8 @@ function render(){
  $('driveActions').hidden=!connected;$('driveLibraryActions').hidden=!connected||!root;
  $('driveRootLabel').textContent=root?'Carpeta: '+root.name+(root.managed?' (administrada por la app)':' (vinculada)'):'Sin carpeta vinculada';
  const select=$('driveCategory'),prev=select.value;select.replaceChildren(...(window.LocalLibrary?.categories||['Sin clasificar']).map(c=>new Option(c,c)));if([...select.options].some(o=>o.value===prev))select.value=prev;
- const linked=root&&getMappings()[select.value];$('driveCategoryStatus').textContent=linked?'Carpeta vinculada':root?.managed?'Se preparará al subir un libro':'Vincula la carpeta correspondiente antes de subir.';
+ const linked=root&&getMappings()[select.value];$('driveCategoryStatus').textContent=linked?'Carpeta vinculada':root?.managed?'Se preparará al subir un libro':'Vincula una carpeta existente o crea una nueva para esta categoría.';
+ $('driveCreateCategory').hidden=!!linked;
  $('driveLocalBooks').replaceChildren();$('driveRemoteBooks').replaceChildren();
  if(connected&&root){
  for(const book of local){const row=el('div','','drive-book-row'),queued=pending().includes(book.id),synced=remote.some(f=>f.appProperties?.folioHash===hashOf(book.id));row.append(el('span',book.title+' · '+book.category+' · '+(queued?'Pendiente de sincronizar':synced?'Sincronizado · disponible sin conexión':'Guardado localmente')),button(queued?'Reintentar':'Subir',async()=>{if(!queued&&!confirm('¿Guardar una copia de «'+book.title+'» en Google Drive?'))return;await uploadOrQueue(book)}));$('driveLocalBooks').append(row)}
@@ -170,6 +188,7 @@ function init(){
  config=read(cfgKey,{});$('driveClient').value=config.client||'';$('driveKey').value=config.key||'';$('driveProject').value=config.project||'';
  $('driveConnect').onclick=()=>run(connect);$('driveDisconnect').onclick=()=>{const t=token;if(t&&window.google?.accounts?.oauth2)google.accounts.oauth2.revoke(t,()=>{});resetSession();status('Desconectado. Tus libros locales se conservan.')};
  $('driveChooseRoot').onclick=()=>run(useRoot);$('driveCreateRoot').onclick=()=>run(createRoot);$('driveMapCategory').onclick=()=>run(mapCategory);$('driveRefresh').onclick=()=>run(refresh);$('driveImport').onclick=()=>run(()=>choose(false,download));$('driveCategory').onchange=render;
+ $('driveCreateCategory').onclick=()=>run(createCategoryFolder);
  $('driveRetry').onclick=()=>run(retryPending);
  $('driveClient').onchange=()=>{if(token){resetSession();status('Cliente cambiado. Conecta de nuevo.')}};
  $('libraryCloud').addEventListener('click',()=>{render();if(root&&active())run(refresh);if(navigator.onLine)gis().catch(()=>{})});
