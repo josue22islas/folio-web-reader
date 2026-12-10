@@ -1,5 +1,13 @@
 # Mi biblioteca — lector web de PDF y DOCX (v0.1)
 
+## Google Drive V25: actualización automática
+
+Los cambios en libros y categorías locales se notifican de inmediato a las demás pestañas abiertas del mismo navegador mediante `BroadcastChannel` (con respaldo del evento `storage`). El catálogo local y la sección Nube se vuelven a dibujar al recibir el aviso. La lectura y los archivos originales se conservan en IndexedDB.
+
+Mientras Nube está visible y la sesión OAuth sigue vigente, la PWA consulta Drive cada 15 segundos y también al volver a la pestaña o recuperar la conexión. Así refleja copias creadas o eliminadas desde otro lugar sin pulsar **Actualizar copias**. Revisa las carpetas vinculadas cada minuto; si una fue eliminada o dejó de estar dentro de la biblioteca, retira su vínculo local y avisa para volver a elegirla. No borra libros ni categorías locales por un cambio remoto.
+
+GitHub Pages es un sitio estático, por lo que esta actualización de Drive es periódica y no una notificación instantánea del servidor. Solo ve los archivos autorizados para la PWA con `drive.file`; las categorías de Drive sin vincular no aparecen automáticamente. Tras recargar la página se debe renovar la sesión OAuth para reanudar la consulta. Archivos modificados: `library-store.js`, `drive-library.js`, `index.html`, `sw.js` y este README. Registro de cambios: V25, 2026-12-09. Pruebas: sintaxis JavaScript, revisión del diff y pruebas de cambios entre pestañas y Drive documentadas al completar la publicación.
+
 ## Google Drive V24: configuración y estado
 
 El proyecto de Google Cloud **Mi biblioteca** quedó configurado con Drive API, Picker API, pantalla OAuth externa en modo de prueba, la cuenta propietaria como usuario de prueba, un cliente web para `https://josue22islas.github.io` y una clave de Picker restringida al sitio y a esa API. El ID de cliente, la clave restringida y el número de proyecto se introdujeron en la PWA en Chrome; no se publican aquí ni se incluye el identificador privado de la carpeta. La autorización `drive.file` y la vinculación de la carpeta existente se completaron en ese navegador.

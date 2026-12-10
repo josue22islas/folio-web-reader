@@ -2,7 +2,8 @@
 /* Explicit Drive backups via Google Identity Services and Drive v3. Access token stays in memory. */
 (()=>{
 const $=id=>document.getElementById(id),SCOPE='https://www.googleapis.com/auth/drive.file',API='https://www.googleapis.com/drive/v3',FOLDER='application/vnd.google-apps.folder',MAX=100*1024*1024;
-let token='',expires=0,root=null,account='',accountName='',busy=false,remote=[],local=[],config={},scripts=new Map();
+let token='',expires=0,root=null,account='',accountName='',busy=false,remote=[],local=[],config={},scripts=new Map(),lastMappingCheck=0;
+const LIVE_INTERVAL=15000;
 const cfgKey='folio:drive-config-v1',mapKey='folio:drive-folders-v1';
 const queueKey='folio:drive-pending-v1';
 function read(key,fallback){try{return JSON.parse(localStorage.getItem(key))||fallback}catch{return fallback}}
@@ -42,7 +43,7 @@ function setPending(ids){const all=read(queueKey,{});all[pendingKey()]=[...new S
 function enqueue(id){setPending([...pending(),id])}
 function dequeue(id){setPending(pending().filter(x=>x!==id))}
 async function verifyFolder(id){const f=await metadata(id);if(f.trashed||f.mimeType!==FOLDER||!f.capabilities?.canAddChildren)throw Error('Selecciona una carpeta de Drive con permiso de escritura.');return f}
-async function selectFolder(id,managed=false){const f=await verifyFolder(id);root={id:f.id,name:f.name,managed:managed&&f.appProperties?.folioRoot==='1'};write(rootKey(),root);remote=[];render();await refresh()}
+async function selectFolder(id,managed=false){const f=await verifyFolder(id);root={id:f.id,name:f.name,managed:managed&&f.appProperties?.folioRoot==='1'};write(rootKey(),root);remote=[];lastMappingCheck=0;render();await refresh()}
 async function connect(){
  const next=configRead();checkConfig(next);
  if(!window.google?.accounts?.oauth2){await gis();status('Google está listo. Pulsa Conectar de nuevo para autorizar.');return}
@@ -154,7 +155,17 @@ async function refresh(){
  if(!root||!active())return;
  const q="appProperties has { key='folioRoot' and value="+quote(root.id)+" }";
  const files=await list(q);remote=files.filter(f=>/\.(pdf|docx)$/i.test(f.name)&&f.mimeType!==FOLDER);
+ let invalid=[];
+ if(Date.now()-lastMappingCheck>60000){
+  const mappings=getMappings();
+  for(const [category,id] of Object.entries(mappings)){
+   try{const f=await metadata(id);if(f.trashed||f.mimeType!==FOLDER||!await isDescendant(id,root.id))invalid.push(category)}catch(e){if(/no se puede acceder|404/i.test(e.message))invalid.push(category);else throw e}
+  }
+  if(invalid.length){const all=read(mapKey,{});for(const category of invalid)delete all[mappingKey()][category];write(mapKey,all)}
+  lastMappingCheck=Date.now();
+ }
  local=await LocalLibrary.listBooks();render();status('Conectado: '+accountName+' · '+root.name+' · '+remote.length+' copias de la aplicación en Drive.');
+ if(invalid.length)status('Carpetas ya no disponibles: '+invalid.join(', ')+'. Vuelve a vincularlas si existen.');
 }
 async function download(id){
  const f=await metadata(id);if(!/\.(pdf|docx)$/i.test(f.name)||f.trashed)throw Error('Selecciona un PDF o DOCX.');
@@ -194,6 +205,11 @@ function init(){
  $('libraryCloud').addEventListener('click',()=>{render();if(root&&active())run(refresh);if(navigator.onLine)gis().catch(()=>{})});
  $('libraryNav').addEventListener('click',e=>{if(e.target.closest('[data-view="cloud"]')){render();if(root&&active())run(refresh);if(navigator.onLine)gis().catch(()=>{})}});
  window.addEventListener('offline',()=>status('Sin internet. Tus copias locales siguen disponibles.'));
+ window.addEventListener('folio:local-change',async()=>{local=await LocalLibrary.listBooks();render()});
+ const live=()=>{if(!document.hidden&&!$('libraryCloudPanel').hidden&&root&&active()&&navigator.onLine)run(refresh)};
+ setInterval(live,LIVE_INTERVAL);
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden)live()});
+ window.addEventListener('focus',live);window.addEventListener('online',live);
  render();
 }
 window.DriveLibrary={init,validClient,validId,quote,hashOf,isPending:id=>Object.values(read(queueKey,{})).some(ids=>Array.isArray(ids)&&ids.includes(id))};

@@ -5,6 +5,10 @@ const defaultCategories=['Sin clasificar','Tecnología y programación','Tecnolo
 const categories=[...defaultCategories];let customCategories=[];
 const $=id=>document.getElementById(id);
 let opening=null,api=null,filter='all',revision=0,view='home',latest=null,allCategoriesVisible=false;
+const changes=typeof BroadcastChannel==='function'?new BroadcastChannel('mi-biblioteca-cambios-v1'):null;
+function announce(){window.dispatchEvent(new Event('folio:local-change'));if(changes)changes.postMessage('changed');else try{localStorage.setItem('folio:library-changed',String(Date.now()))}catch{}}
+if(changes)changes.onmessage=()=>window.dispatchEvent(new Event('folio:local-change'));
+else window.addEventListener('storage',e=>{if(e.key==='folio:library-changed')window.dispatchEvent(new Event('folio:local-change'))});
 function open(){
  if(!opening)opening=new Promise((resolve,reject)=>{
  const req=indexedDB.open('mi-biblioteca-local',2);
@@ -14,16 +18,16 @@ function open(){
  }).catch(e=>{opening=null;throw e});
  return opening;
 }
-async function tx(names,mode,work){
+async function tx(names,mode,work,notify=mode==='readwrite'){
  const db=await open();
  return new Promise((resolve,reject)=>{
   const t=db.transaction(names,mode);let value;
-  t.oncomplete=()=>resolve(value);t.onabort=()=>reject(t.error||Error('Operación cancelada'));
+  t.oncomplete=()=>{resolve(value);if(notify)announce()};t.onabort=()=>reject(t.error||Error('Operación cancelada'));
   try{work(t,v=>value=v)}catch(e){try{t.abort()}catch{}reject(e)}
  });
 }
 function read(store,id){return tx([store],'readonly',(t,done)=>{const q=id===undefined?t.objectStore(store).getAll():t.objectStore(store).get(id);q.onsuccess=()=>done(q.result)})}
-function patch(id,values){return tx(['books'],'readwrite',(t,done)=>{const store=t.objectStore('books'),q=store.get(id);q.onsuccess=()=>{if(!q.result)return;const v={...q.result,...values};store.put(v);done(v)}})}
+function patch(id,values,notify=true){return tx(['books'],'readwrite',(t,done)=>{const store=t.objectStore('books'),q=store.get(id);q.onsuccess=()=>{if(!q.result)return;const v={...q.result,...values};store.put(v);done(v)}},notify)}
 function normalize(s){return String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase()}
 function categoryPath(name,parent='',known=categories){
  const clean=String(name||'').trim().normalize('NFC').replace(/\s+/g,' ');
@@ -109,7 +113,7 @@ async function save(file,id,category,total,progress,marks){
  books.put(record);t.objectStore('files').put({id,blob:file.slice(0,file.size,file.type)});done({record,duplicate:!!old})};
  });
 }
-function track(id,index,total,marks){if(id&&id!=='demo')patch(id,{index,total,marks:[...marks],lastOpened:Date.now()}).catch(e=>console.warn('Progreso local',e))}
+function track(id,index,total,marks){if(id&&id!=='demo')patch(id,{index,total,marks:[...marks],lastOpened:Date.now()},false).catch(e=>console.warn('Progreso local',e))}
 async function remove(id){await tx(['books','files'],'readwrite',t=>{t.objectStore('books').delete(id);t.objectStore('files').delete(id)})}
 function node(tag,cls,text){const el=document.createElement(tag);if(cls)el.className=cls;if(text!==undefined)el.textContent=text;return el}
 function action(text,fn,cls='pill'){const b=node('button',cls,text);b.type='button';b.onclick=async()=>{b.disabled=true;try{await fn()}catch(e){api.notify(e.message||'No se pudo completar')}finally{b.disabled=false}};return b}
@@ -157,7 +161,7 @@ function setView(next){
  $('libraryNav').querySelectorAll('button').forEach(b=>{if(b.dataset.view===next)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')});
  $('library').scrollTop=0;render();
 }
-function init(handlers){api=handlers;syncOptions();
+function init(handlers){api=handlers;syncOptions();window.addEventListener('folio:local-change',()=>render());
  $('libraryNav').querySelectorAll('button').forEach(b=>b.onclick=()=>setView(b.dataset.view));
  $('libraryCloud').onclick=()=>setView('cloud');$('librarySettings').onclick=()=>setView('settings');
  $('readingFilter').onchange=render;
