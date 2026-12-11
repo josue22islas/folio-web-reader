@@ -317,3 +317,10 @@ Después de desplegar, abre la URL que muestra Pages y comprueba que la bibliote
 - Actualización PWA sin borrar IndexedDB; preserva lectura adaptable y motores de animación. Validación de sintaxis e integración; pendientes pruebas reales OAuth, importación y subida desde iPhone.
 
 - v29b: protege la cuenta/carpeta seleccionada al iniciar la importación, evita compartir la exclusión de operaciones entre importaciones concurrentes y comprueba cambios de categoría antes de subir. Ocho pruebas de la lógica transaccional con dobles de IndexedDB (dos órdenes de resolución); no sustituyen una prueba real del navegador.
+
+
+### 2026-12-10 · Confirmación de respaldo y diagnóstico de Drive (v30)
+
+- Una subida solo se confirma tras consultar metadatos y comprobar carpeta padre, tamaño y huella SHA-256 registrada; el estado de catálogo también verifica esos datos. No se elimina la copia local.
+- Se conserva la cola autorizada al guardar el original, incluso si expira el token durante la importación. No se transfiere a una cuenta/raíz distinta. Errores por libro persistentes, motivo de respuesta de Drive, acción Vincular categoría en Nube y acceso directo al destino al fallar una subida manual.
+- No se tuvo acceso al IndexedDB ni a la sesión OAuth del iPhone, por lo que no se pudo recuperar el archivo ni reproducir el error concreto de autorización. Pruebas de lógica de confirmación y sintaxis; transferencia real pendiente.
