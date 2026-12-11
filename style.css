@@ -171,3 +171,5 @@ body:not(.pdf-zoomed) #stage .pdf-page{touch-action:none;overflow:hidden}
 .pdf-reading-options select{width:100%;color:var(--ink);background:var(--paper);border:1px solid var(--line);border-radius:8px;padding:9px;font:inherit}
 .pdf-reading-options small{font-size:11px;color:var(--muted);line-height:1.4}
 .pdf-page.smart-cropped img{object-fit:contain}
+
+.import-drive-option{display:flex;align-items:center;gap:9px;padding:10px;background:#eef3ed;border-radius:9px;color:#24483f!important;font-size:13px!important}.import-drive-option input{accent-color:#24483f;width:18px;height:18px;flex:none}.import-drive-option:has(input:disabled){opacity:.68}
