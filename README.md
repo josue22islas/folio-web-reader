@@ -299,3 +299,11 @@ Después de desplegar, abre la URL que muestra Pages y comprueba que la bibliote
 - Pendiente: confirmar compilación y paridad real del binario, comparar tiempos en Safari/Android y decidir si merece migrar deformación a vertex shaders o introducir SIMD explícito. No se activa Rust por defecto ni se promete mejora de FPS.
 
 - Compilación CI confirmada: pruebas nativas, construcción wasm32, instanciación y ABI versión 1 superadas en Actions #48673766464. Binario publicado en main, SHA-256 según CI: fad52c793955548955a8b450aaf3196df290e8689eb85d5ec66424e1d3880dfa. La PWA precarga el binario junto al shell. Sigue pendiente la comparación visual y de rendimiento real.
+
+
+### 2026-12-10 · Smart Adaptive Reading Engine 1.0 (v28)
+
+- PDF: Ajuste inteligente por defecto (mediana ponderada del tamaño del texto estimado en pantalla; umbral 15 px; recorte conservador de márgenes claros con límites y relleno), Original sin recorte, Lectura adaptable bajo selección explícita en Aa. Render de alta densidad limitado a 4.2 megapíxeles y escala 4; zoom conserva proporciones.
+- Reflow de páginas de texto sencillo mediante PDF.js y paginador HTML; lectura con 13–32 px, interlineado, fuente, márgenes y preferencias locales por libro. Páginas escaneadas, imágenes, formas, tablas potenciales, columnas, orden dudoso y páginas sin texto suficiente conservan render original. No OCR; máximo 500 páginas para reflow. Detección heurística conservadora, no garantía de estructura semántica perfecta.
+- Ancla de página de origen y desplazamiento de texto aproximado; marcadores y progreso persistidos en números de página del PDF original, sin modificar los archivos ni Google Drive. Motor CSS/WebGL/Rust conservado; HTML puede usar respaldo CSS si la captura GPU falla. La página original es siempre recuperable.
+- Dependencias offline existentes y nuevo módulo precacheado. Pruebas estáticas y lógica aislada; pendientes pruebas reales en Safari/iPhone con PDF de texto y documentos mixtos. No se promete nitidez por encima de la resolución de PDF escaneado.

@@ -164,3 +164,10 @@ body:not(.pdf-zoomed) #stage .pdf-page{touch-action:none;overflow:hidden}
 .drive-book-row span{font-size:12px;overflow-wrap:anywhere;min-width:0}
 .drive-book-row button{flex-shrink:0}
 .drive-panel [hidden]{display:none!important}
+
+/* Smart Adaptive PDF options */
+.pdf-reading-options{display:grid;gap:6px;margin:12px 0;padding:10px 12px;border:1px solid var(--line);border-radius:12px}
+.pdf-reading-options label{font-size:12px;font-weight:600}
+.pdf-reading-options select{width:100%;color:var(--ink);background:var(--paper);border:1px solid var(--line);border-radius:8px;padding:9px;font:inherit}
+.pdf-reading-options small{font-size:11px;color:var(--muted);line-height:1.4}
+.pdf-page.smart-cropped img{object-fit:contain}
