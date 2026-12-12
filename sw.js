@@ -1,5 +1,5 @@
 'use strict';
-const VERSION='20261212-privacy-v32',PREFIX='folio-shell-',SHELL=PREFIX+VERSION,LIBS='folio-libs-v1';
+const VERSION='20261212-site-verify-v33',PREFIX='folio-shell-',SHELL=PREFIX+VERSION,LIBS='folio-libs-v1';
 const scope=new URL('./',self.location.href),url=p=>new URL(p,scope).href;
 const ASSETS=['index.html','privacidad.html','adaptive-pdf.js?v=20261210-adaptive-pdf-v28','paper-physics.wasm?v=20261210-rust-v27','paper-rust.js?v=20261210-rust-v27','drive-library.js?v=20261212-drive-easy-v31','paper-webgl.js?v=20261210-rust-v27','library-store.js?v=20261210-drive-verify-v30','app.js?v=20261210-drive-verify-v30','style.css?v=20261210-drive-verify-v30','pwa.js?v=20261209-library-local-v18','manifest.webmanifest?v=14','apple-touch-icon.png?v=13','apple-touch-icon.png','icons/folio.svg','icons/folio-192.svg','icons/folio-512.svg'].map(url);
 const LIBRARY=['https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/pdf.min.mjs','https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/pdf.worker.min.mjs','https://cdn.jsdelivr.net/npm/mammoth@1.10.0/mammoth.browser.min.js','https://cdn.jsdelivr.net/npm/dompurify@3.3.0/dist/purify.min.js'];
