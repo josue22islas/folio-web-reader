@@ -1,5 +1,15 @@
 # Mi biblioteca — lector web de PDF y DOCX (v0.1)
 
+## Google Drive V31: conexión sencilla para cada cuenta
+
+**Flujo normal:** en Nube, pulsa **Conectar mi Google Drive** y autoriza el permiso limitado `drive.file` en Google. La PWA usa su propio ID de cliente OAuth público, identifica la cuenta elegida y recupera o crea una carpeta **Mi biblioteca** dentro del Drive de esa cuenta. Al pulsar **Guardar todos los libros locales en Drive**, confirma una sola vez el lote; la app crea las subcarpetas de categorías que hagan falta y sube cada PDF/DOCX. Las copias locales permanecen en IndexedDB. Los IDs de carpeta, mapas y cola se mantienen separados por cliente, cuenta y raíz. Si ya había una raíz vinculada en ese navegador, se conserva; un error al abrirla no crea otra por sorpresa.
+
+La pantalla muestra el espacio que informa Google y enlaza a **Gestionar espacio en Google**. Un error `storageQuotaExceeded` se distingue de un error de permisos; los libros que no se hayan subido permanecen pendientes para reintento. Si alguien no tiene cuenta de Google, puede usar la biblioteca local o abrir **Crear cuenta** antes de conectar Drive. Los selectores de carpetas y archivos existentes siguen como opciones avanzadas y requieren configurar la clave restringida de Picker y el número de proyecto; el flujo normal no los pide.
+
+El ID de cliente OAuth para una aplicación web es público y se incluye en `drive-library.js`; no se incluye un secreto OAuth, token, clave API de Picker ni identificador de carpeta privada en el repositorio. El token de Drive sigue en memoria. La app está todavía en **Testing** en Google Cloud: para que usuarios arbitrarios puedan autorizarla, el propietario debe pasarla a **In Production** y completar cualquier verificación que Google exija. Hasta entonces, solo los usuarios de prueba añadidos en Cloud pueden conectar Drive. Este cambio de audiencia no se realiza desde el código.
+
+Archivos modificados: `drive-library.js` (conexión, raíz automática, subida en lote, cuota y errores), `index.html` (flujo simplificado), `sw.js` (caché V31) y este README. Registro: 2026-12-12, V31. La cuota llena y una cuenta externa requieren pruebas reales adicionales.
+
 ## Google Drive V26: categorías locales y comprobaciones
 
 Una categoría personalizada vacía puede eliminarse desde **Mis categorías → seleccionar categoría → Eliminar categoría local**. La app impide eliminarla si contiene libros o subcategorías. Esta acción no elimina su carpeta de Google Drive ni archivos remotos. Los cambios se notifican a las otras pestañas abiertas.
@@ -14,7 +24,7 @@ Mientras Nube está visible y la sesión OAuth sigue vigente, la PWA consulta Dr
 
 GitHub Pages es un sitio estático, por lo que esta actualización de Drive es periódica y no una notificación instantánea del servidor. Solo ve los archivos autorizados para la PWA con `drive.file`; las categorías de Drive sin vincular no aparecen automáticamente. Tras recargar la página se debe renovar la sesión OAuth para reanudar la consulta. Archivos modificados: `library-store.js`, `drive-library.js`, `index.html`, `sw.js` y este README. Registro de cambios: V25, 2026-12-09. Pruebas: sintaxis JavaScript, revisión del diff y creación/importación entre pestañas en Chrome; borrado remoto pendiente de prueba real.
 
-## Google Drive V24: configuración y estado
+## Google Drive V24: configuración y estado (histórico)
 
 El proyecto de Google Cloud **Mi biblioteca** quedó configurado con Drive API, Picker API, pantalla OAuth externa en modo de prueba, la cuenta propietaria como usuario de prueba, un cliente web para `https://josue22islas.github.io` y una clave de Picker restringida al sitio y a esa API. El ID de cliente, la clave restringida y el número de proyecto se introdujeron en la PWA en Chrome; no se publican aquí ni se incluye el identificador privado de la carpeta. La autorización `drive.file` y la vinculación de la carpeta existente se completaron en ese navegador.
 

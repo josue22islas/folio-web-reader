@@ -2,7 +2,9 @@
 /* Explicit Drive backups via Google Identity Services and Drive v3. Access token stays in memory. */
 (()=>{
 const $=id=>document.getElementById(id),SCOPE='https://www.googleapis.com/auth/drive.file',API='https://www.googleapis.com/drive/v3',FOLDER='application/vnd.google-apps.folder',MAX=100*1024*1024;
-let token='',expires=0,root=null,account='',accountName='',busy=false,remote=[],local=[],config={},scripts=new Map(),lastMappingCheck=0;
+// OAuth client IDs identify a public web application; this is not a client secret.
+const PUBLIC_CLIENT_ID='737686575822-lm1hd9v5vrrhob0m8q0fit55ibbfra6q.apps.googleusercontent.com';
+let token='',expires=0,root=null,account='',accountName='',quota=null,busy=false,remote=[],local=[],config={},scripts=new Map(),lastMappingCheck=0;
 const LIVE_INTERVAL=15000;
 const cfgKey='folio:drive-config-v1',mapKey='folio:drive-folders-v1';
 const queueKey='folio:drive-pending-v1',errorKey='folio:drive-errors-v1';
@@ -17,22 +19,26 @@ function validId(s){return /^[A-Za-z0-9_-]{5,200}$/.test(s)}
 function quote(s){return "'"+String(s).replace(/\\/g,'\\\\').replace(/'/g,"\\'")+"'"}
 function active(){return !!token&&Date.now()<expires-15000}
 function status(msg){$('driveStatus').textContent=msg}
-function configRead(){return {client:$('driveClient').value.trim(),key:$('driveKey').value.trim(),project:$('driveProject').value.trim()}}
+function configRead(){return {client:PUBLIC_CLIENT_ID,key:$('driveKey').value.trim(),project:$('driveProject').value.trim()}}
+function driveError(code,payload){const raw=payload?.error?.errors?.[0]?.reason||payload?.error?.status||'',reason=raw==='storageQuotaExceeded'||/storage.?quota|storage limit/i.test(payload?.error?.message||'')?'storageQuotaExceeded':raw;const error=Error(reason==='storageQuotaExceeded'?'Tu cuenta de Google no tiene espacio suficiente. Libera espacio o consulta opciones de almacenamiento.':code===403?'Google no autorizó esta operación. Comprueba los permisos de tu cuenta.':code===404?'No se puede acceder al archivo o carpeta seleccionado.':'Google Drive respondió '+code);error.code=reason;return error}
+function formatBytes(value){const n=Number(value);return Number.isFinite(n)?(n/1073741824).toFixed(1)+' GB':'—'}
+function quotaText(){if(!quota?.limit)return 'Almacenamiento de Google: límite no disponible.';const free=Math.max(0,Number(quota.limit)-Number(quota.usage||0));return free<=0?'Tu almacenamiento de Google está lleno. Libera espacio o consulta las opciones de ampliación.':'Espacio disponible en Google: '+formatBytes(free)+' de '+formatBytes(quota.limit)+'.'}
 function checkConfig(c){if(!validClient(c.client))throw Error('Introduce el ID de cliente OAuth de tipo Aplicación web.');if(c.key&&!/^[A-Za-z0-9_-]+$/.test(c.key))throw Error('La clave de API no es válida.');if(c.project&&!/^\d+$/.test(c.project))throw Error('El número de proyecto debe ser numérico.')}
 function script(url,ready){if(ready())return Promise.resolve();if(!scripts.has(url))scripts.set(url,new Promise((resolve,reject)=>{const e=document.createElement('script');e.src=url;e.async=true;const timer=setTimeout(()=>{e.remove();reject(Error('No se pudo cargar Google. Comprueba la conexión.'))},15000);e.onload=()=>{clearTimeout(timer);ready()?resolve():reject(Error('Google no está disponible.'))};e.onerror=()=>{clearTimeout(timer);e.remove();reject(Error('No se pudo cargar Google.'))};document.head.append(e)}).catch(e=>{scripts.delete(url);throw e}));return scripts.get(url)}
 const gis=()=>script('https://accounts.google.com/gsi/client',()=>!!window.google?.accounts?.oauth2);
 async function pickerReady(){await script('https://apis.google.com/js/api.js',()=>!!window.gapi);if(!window.google?.picker)await new Promise((resolve,reject)=>gapi.load('picker',{callback:resolve,onerror:()=>reject(Error('No se pudo cargar Picker')),timeout:15000,ontimeout:()=>reject(Error('Tiempo de espera de Picker'))}))}
-function resetSession(){token='';expires=0;root=null;account='';accountName='';remote=[];local=[];render()}
+function resetSession(){token='';expires=0;root=null;account='';accountName='';quota=null;remote=[];local=[];render()}
 function requireToken(){if(!active()){resetSession();throw Error('Conecta o renueva el acceso a Google Drive.')}return token}
 async function request(url,opts={}){
  const t=requireToken(),u=new URL(url,API+'/');if(u.origin!=='https://www.googleapis.com')throw Error('Destino no autorizado');
  const headers=new Headers(opts.headers||{});headers.set('Authorization','Bearer '+t);
  const res=await fetch(u,{...opts,headers,cache:'no-store',credentials:'omit'});
  if(res.status===401){resetSession();throw Error('La autorización expiró. Conecta de nuevo.')}
- if(!res.ok){if(res.status===403)throw Error('Google no autorizó esta operación. Verifica los permisos o la cuota.');if(res.status===404)throw Error('No se puede acceder al archivo o carpeta seleccionado.');throw Error('Google Drive respondió '+res.status)}
+ if(!res.ok){let payload=null;try{payload=await res.json()}catch{}throw driveError(res.status,payload)}
  return res;
 }
 async function json(path,opts){return (await request(path,opts)).json()}
+async function refreshQuota(){const about=await json(API+'/about?fields=storageQuota(limit,usage)');quota=about.storageQuota||null;render()}
 function fields(){return 'id,name,mimeType,parents,trashed,capabilities(canAddChildren),appProperties,size,modifiedTime'}
 async function metadata(id){if(!validId(id))throw Error('ID de carpeta no válido.');return json(API+'/files/'+encodeURIComponent(id)+'?fields='+encodeURIComponent(fields()))}
 async function list(q){let files=[],page='';do{const params=new URLSearchParams({q:'trashed = false and ('+q+')',fields:'nextPageToken,files('+fields()+')',pageSize:'100',spaces:'drive'});if(page)params.set('pageToken',page);const res=await json(API+'/files?'+params);files.push(...(res.files||[]));page=res.nextPageToken||''}while(page);return files}
@@ -49,19 +55,19 @@ function enqueue(id,key=pendingKey()){setPending([...(read(queueKey,{})[key]||[]
 function dequeue(id,key=pendingKey()){setPending((read(queueKey,{})[key]||[]).filter(x=>x!==id),key)}
 async function verifyFolder(id){const f=await metadata(id);if(f.trashed||f.mimeType!==FOLDER||!f.capabilities?.canAddChildren)throw Error('Selecciona una carpeta de Drive con permiso de escritura.');return f}
 async function selectFolder(id,managed=false){const f=await verifyFolder(id);root={id:f.id,name:f.name,managed:managed&&f.appProperties?.folioRoot==='1'};write(rootKey(),root);remote=[];lastMappingCheck=0;render();await refresh()}
-async function connect(){
+async function connect(chooseAccount=false){
  const next=configRead();checkConfig(next);
- if(!window.google?.accounts?.oauth2){await gis();status('Google está listo. Pulsa Conectar de nuevo para autorizar.');return}
+ await gis();
  resetSession();config=next;write(cfgKey,config);
  status('Autoriza Mi biblioteca en la ventana de Google.');
  const client=google.accounts.oauth2.initTokenClient({client_id:config.client,scope:SCOPE,include_granted_scopes:false,callback:async res=>{
  if(res.error||!res.access_token||!google.accounts.oauth2.hasGrantedAllScopes(res,SCOPE)){status('No se concedió acceso a Drive.');return}
  token=res.access_token;expires=Date.now()+Number(res.expires_in||3600)*1000;
- try{const about=await json(API+'/about?fields=user(permissionId,displayName)');account=about.user?.permissionId;accountName=about.user?.displayName||'Cuenta de Google';if(!account)throw Error('No se pudo identificar la cuenta de Drive.');
- const saved=read(rootKey(),null);if(saved?.id){try{await selectFolder(saved.id,saved.managed)}catch{root=null;render();status('Conectado. Vuelve a seleccionar tu carpeta.')}}else{render();status('Conectado. Selecciona tu carpeta Mi biblioteca.')}
- }catch(e){resetSession();status(e.message)}
+ try{const about=await json(API+'/about?fields=user(permissionId,displayName),storageQuota(limit,usage)');account=about.user?.permissionId;accountName=about.user?.displayName||'Cuenta de Google';quota=about.storageQuota||null;if(!account)throw Error('No se pudo identificar la cuenta de Drive.');
+ const saved=read(rootKey(),null);if(saved?.id){try{await selectFolder(saved.id,saved.managed)}catch{root=null;render();status('No se pudo abrir tu carpeta anterior. Comprueba Drive o vuelve a seleccionarla.')}}else await ensureRoot();
+ }catch(e){if(!account)resetSession();else render();status(e.message)}
  },error_callback:e=>status(e.type==='popup_closed'?'Autorización cancelada.':'No se pudo abrir la autorización de Google.')});
- client.requestAccessToken({prompt:'select_account consent'});
+ client.requestAccessToken({prompt:chooseAccount?'select_account':''});
 }
 function pickerOptions(folders){
  if(!active())throw Error('Conecta Google Drive primero.');
@@ -79,6 +85,9 @@ async function choose(folders,callback){
 async function useRoot(){await choose(true,id=>selectFolder(id,false))}
 async function createRoot(){
  if(!confirm('Crear una nueva carpeta Mi biblioteca administrada por la app. Si ya tienes una carpeta, usa Seleccionar carpeta existente para evitar duplicados. ¿Continuar?'))return;
+ await ensureRoot();
+}
+async function ensureRoot(){
  const found=await list("mimeType = "+quote(FOLDER)+" and appProperties has { key='folioRoot' and value='1' } and 'root' in parents");
  if(found.length>1)throw Error('Hay varias carpetas administradas. Selecciona una manualmente.');
  const f=found[0]||await folder('Mi biblioteca',null,{folioRoot:'1'});await selectFolder(f.id,true);
@@ -130,7 +139,7 @@ function transfer(url,body,onProgress){
   xhr.upload.onprogress=e=>{if(e.lengthComputable)onProgress(Math.round(e.loaded/e.total*100))};
   xhr.onerror=()=>reject(Error('Se interrumpió la conexión durante la subida.'));
   xhr.ontimeout=()=>reject(Error('La subida agotó el tiempo de espera.'));
-  xhr.onload=()=>{if(xhr.status===401){resetSession();reject(Error('La autorización expiró. Conecta de nuevo.'))}else if(xhr.status<200||xhr.status>=300){const reason=xhr.response?.error?.errors?.[0]?.reason;reject(Error('Google Drive respondió '+xhr.status+(reason?' ('+reason+')':'')))}else resolve(xhr.response)};
+  xhr.onload=()=>{if(xhr.status===401){resetSession();reject(Error('La autorización expiró. Conecta de nuevo.'))}else if(xhr.status<200||xhr.status>=300)reject(driveError(xhr.status,xhr.response));else resolve(xhr.response)};
   xhr.send(body);
  });
 }
@@ -147,6 +156,7 @@ async function upload(book){
  const result=await transfer('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,size,appProperties',body,p=>status('Subiendo «'+book.title+'» · '+p+' %'));
  if(!result.id)throw Error('Google no confirmó la subida.');
  guard();const verified=await metadata(result.id);guard();if(!verifyCopy(verified,parent,hash,stored.size))throw Error('Drive recibió el archivo, pero no se pudo verificar su carpeta o tamaño. Reintenta la comprobación.');dequeue(book.id,key);saveError(key,book.id,'');
+ await refreshQuota().catch(()=>{});
  const message='Copia verificada en Drive · '+book.category;status(message);return message;
 }
 async function uploadOrQueue(book){const result=await backupImported(book,backupScope(),true);status(result.message)}
@@ -157,6 +167,15 @@ let importChoiceInitialized=false;
 function updateImportChoice(){const input=$('importDrive'),hint=$('importDriveHint');if(!input||!hint)return;const available=canBackup();input.disabled=!available;if(!available){input.checked=false;importChoiceInitialized=false}else if(!importChoiceInitialized){input.checked=true;importChoiceInitialized=true}hint.textContent=available?'Se enviará una copia a la categoría seleccionada. Si falla, conserva la copia local y reintenta en Nube.':'Conecta Google Drive y vincula la carpeta principal para subir también a la nube.'}
 async function backupImported(book,scope=backupScope(),insideRun=false){if(!scope)return {ok:false,message:'Guardado localmente en «'+book.category+'». Conecta Drive para subirlo.'};const key=scope;if(!queueAuthorized(book,key))return {ok:false,message:'Guardado localmente; no se pudo registrar la subida. Reintenta desde Nube.'};if(!canBackup()||scope!==pendingKey()){saveError(key,book.id,'Conecta de nuevo la cuenta y carpeta que autorizaste al importar.');window.dispatchEvent(new Event('folio:drive-change'));return {ok:false,message:'Guardado localmente. Subida pendiente: reconecta la cuenta y carpeta autorizadas.'}}if(busy&&!insideRun)return {ok:false,message:'Guardado localmente. Subida pendiente en Nube.'};const wasBusy=busy;busy=true;try{const current=await LocalLibrary.getBook(book.id);if(!current)throw Error('La copia local no está disponible.');if(current.category!==book.category)throw Error('La categoría cambió. Revisa el destino antes de reintentar.');if(pendingKey()!==key||!canBackup())throw Error('La cuenta o carpeta cambió.');const message=await upload(current);try{await refresh()}catch{}status(message);window.dispatchEvent(new Event('folio:drive-change'));return {ok:true,message}}catch(e){const reason=e.message||'error de subida';saveError(key,book.id,reason);const message='Guardado localmente · pendiente en Drive: '+reason;status(message);window.dispatchEvent(new Event('folio:drive-change'));return {ok:false,message}}finally{busy=wasBusy;render()}}
 
+async function uploadAll(){
+ if(!root||!active())throw Error('Conecta Google Drive primero.');
+ const books=await LocalLibrary.listBooks(),missing=books.filter(book=>bookStatus(book)!=='Copia local + Drive'&&!pending().includes(book.id));
+ if(!missing.length){status('Todos los libros locales ya tienen una copia en Drive.');return}
+ if(!confirm('¿Guardar '+missing.length+' libro(s) locales en Google Drive de '+accountName+', organizados por categoría? Los originales seguirán en este dispositivo.'))return;
+ const scope=backupScope();setPending([...pending(),...missing.map(book=>book.id)],scope);let failed=0;
+ for(const book of missing){const result=await backupImported(book,scope,true);if(!result.ok){failed++;if(/espacio|cuota/i.test(result.message)||!navigator.onLine)break}}
+ await refresh().catch(()=>{});if(failed)status(pending().length+' subida(s) pendientes. Revisa el espacio disponible y vuelve a intentar.');
+}
 async function retryPending(){
  const key=pendingKey(),ids=pending();if(!ids.length){status('No hay subidas pendientes.');return}
  const books=await LocalLibrary.listBooks();let failed=0;
@@ -191,14 +210,16 @@ function el(tag,text,cls){const e=document.createElement(tag);e.textContent=text
 function button(text,fn){const e=el('button',text,'pill');e.type='button';e.onclick=()=>run(fn);return e}
 function render(){
  const connected=active()&&!!account;
- $('driveConnect').hidden=connected;$('driveDisconnect').hidden=!connected;
+ $('driveConnect').hidden=connected;$('driveDisconnect').hidden=!connected;$('driveSwitchAccount').hidden=!connected;
+ $('driveNoAccount').hidden=connected;$('driveStorageLink').hidden=!connected;$('driveQuota').textContent=connected?quotaText():'';
  $('driveActions').hidden=!connected;$('driveLibraryActions').hidden=!connected||!root;
  $('driveRootLabel').textContent=root?'Carpeta: '+root.name+(root.managed?' (administrada por la app)':' (vinculada)'):'Sin carpeta vinculada';
  const select=$('driveCategory'),prev=select.value;select.replaceChildren(...(window.LocalLibrary?.categories||['Sin clasificar']).map(c=>new Option(c,c)));if([...select.options].some(o=>o.value===prev))select.value=prev;
  const linked=root&&getMappings()[select.value];$('driveCategoryStatus').textContent=linked?'Carpeta vinculada':root?.managed?'Se preparará al subir un libro':'Vincula una carpeta existente o crea una nueva para esta categoría.';
- $('driveCreateCategory').hidden=!!linked;
+ $('driveMapCategory').hidden=!!root?.managed;$('driveCreateCategory').hidden=!!linked||!!root?.managed;
  $('driveLocalBooks').replaceChildren();$('driveRemoteBooks').replaceChildren();
  if(connected&&root){
+ $('driveUploadAll').hidden=!local.some(book=>bookStatus(book)!=='Copia local + Drive'&&!pending().includes(book.id));
  for(const book of local){const row=el('div','','drive-book-row'),queued=pending().includes(book.id),synced=bookStatus(book)==='Copia local + Drive';row.append(el('span',book.title+' · '+book.category+' · '+(queued?'Pendiente de sincronizar':synced?'Verificado en Drive · disponible sin conexión':'Guardado localmente')+(queued&&bookError(book.id)?' · '+bookError(book.id):'')),button(queued?'Reintentar':'Subir',async()=>{if(!queued&&!confirm('¿Guardar una copia de «'+book.title+'» en Google Drive?'))return;await uploadOrQueue(book)}));if(!synced&&!mappedCategory(book.category)&&!root.managed)row.append(button('Vincular categoría',async()=>{$('driveCategory').value=book.category;await mapCategory()}));$('driveLocalBooks').append(row)}
  if(!local.length)$('driveLocalBooks').append(el('p','No hay libros locales guardados.'));
  for(const f of remote){const row=el('div','','drive-book-row');row.append(el('span',f.name),button('Descargar y leer',()=>download(f.id)));$('driveRemoteBooks').append(row)}
@@ -209,21 +230,24 @@ function render(){
 }
 async function run(fn){if(busy)return;busy=true;try{await fn()}catch(e){status(e.message||'No se pudo completar.')}finally{busy=false}}
 function init(){
- config=read(cfgKey,{});$('driveClient').value=config.client||'';$('driveKey').value=config.key||'';$('driveProject').value=config.project||'';
- $('driveConnect').onclick=()=>run(connect);$('driveDisconnect').onclick=()=>{if(busy){status('Hay una operación en curso.');return}const t=token;if(t&&window.google?.accounts?.oauth2)google.accounts.oauth2.revoke(t,()=>{});resetSession();status('Desconectado. Tus libros locales se conservan.')};
+ config={...read(cfgKey,{}),client:PUBLIC_CLIENT_ID};$('driveClient').value=PUBLIC_CLIENT_ID;$('driveKey').value=config.key||'';$('driveProject').value=config.project||'';
+ const prepareGoogle=()=>{if(!navigator.onLine){$('driveConnect').disabled=true;status('Conéctate a internet para vincular Google Drive.');return}$('driveConnect').disabled=true;gis().then(()=>{$('driveConnect').disabled=false;if(!active())status('Conecta tu cuenta para guardar libros en tu Google Drive.')}).catch(()=>{$('driveConnect').disabled=false;status('No se pudo cargar Google. Comprueba tu conexión.')})};
+ $('driveConnect').onclick=()=>run(()=>connect(false));$('driveSwitchAccount').onclick=()=>run(()=>connect(true));$('driveDisconnect').onclick=()=>{if(busy){status('Hay una operación en curso.');return}const t=token;if(t&&window.google?.accounts?.oauth2)google.accounts.oauth2.revoke(t,()=>{});resetSession();status('Desconectado. Tus libros locales se conservan.')};
  $('driveChooseRoot').onclick=()=>run(useRoot);$('driveCreateRoot').onclick=()=>run(createRoot);$('driveMapCategory').onclick=()=>run(mapCategory);$('driveRefresh').onclick=()=>run(refresh);$('driveImport').onclick=()=>run(()=>choose(false,download));$('driveCategory').onchange=render;
  $('driveCreateCategory').onclick=()=>run(createCategoryFolder);
  $('driveRetry').onclick=()=>run(retryPending);
+ $('driveUploadAll').onclick=()=>run(uploadAll);
  $('driveClient').onchange=()=>{if(token){resetSession();status('Cliente cambiado. Conecta de nuevo.')}};
  $('libraryCloud').addEventListener('click',()=>{render();if(root&&active())run(refresh);if(navigator.onLine)gis().catch(()=>{})});
  $('libraryNav').addEventListener('click',e=>{if(e.target.closest('[data-view="cloud"]')){render();if(root&&active())run(refresh);if(navigator.onLine)gis().catch(()=>{})}});
- window.addEventListener('offline',()=>status('Sin internet. Tus copias locales siguen disponibles.'));
+ window.addEventListener('offline',()=>{$('driveConnect').disabled=true;status('Sin internet. Tus copias locales siguen disponibles.')});
  window.addEventListener('folio:local-change',async()=>{local=await LocalLibrary.listBooks();render()});
  const live=()=>{if(!document.hidden&&!$('libraryCloudPanel').hidden&&root&&active()&&navigator.onLine)run(refresh)};
  setInterval(live,LIVE_INTERVAL);
  document.addEventListener('visibilitychange',()=>{if(!document.hidden)live()});
- window.addEventListener('focus',live);window.addEventListener('online',live);
+ window.addEventListener('focus',live);window.addEventListener('online',()=>{prepareGoogle();live()});
  render();
+ prepareGoogle();
 }
 window.DriveLibrary={init,validClient,validId,quote,hashOf,canBackup,backupScope,backupImported,bookStatus,bookError,queueAuthorized,updateImportChoice,verifyCopy,selectCategory:category=>{render();$('driveCategory').value=category;render()},isPending:id=>Object.values(read(queueKey,{})).some(ids=>Array.isArray(ids)&&ids.includes(id))};
 document.addEventListener('DOMContentLoaded',init,{once:true});
