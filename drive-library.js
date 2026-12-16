@@ -128,7 +128,7 @@ async function targetCategory(category){
  for(const name of category.split(' / ')){
  const found=await list(quote(parent)+" in parents and mimeType = "+quote(FOLDER)+" and name = "+quote(name));
  if(found.length>1)throw Error('Hay carpetas duplicadas. Vincula la correcta.');
- if(!found.length&&!root.managed)throw Error('Vincula la carpeta de «'+category+'» en Nube. No se crea automáticamente una carpeta existente sin autorización.');const f=found[0]||await folder(name,parent,{folioCategory:'1'});parent=f.id;
+ const f=found[0]||await folder(name,parent,{folioCategory:'1',folioRoot:root.id});parent=f.id;
  }
  putMapping(category,parent);return parent;
 }
@@ -215,7 +215,7 @@ function render(){
  $('driveActions').hidden=!connected;$('driveLibraryActions').hidden=!connected||!root;
  $('driveRootLabel').textContent=root?'Carpeta: '+root.name+(root.managed?' (administrada por la app)':' (vinculada)'):'Sin carpeta vinculada';
  const select=$('driveCategory'),prev=select.value;select.replaceChildren(...(window.LocalLibrary?.categories||['Sin clasificar']).map(c=>new Option(c,c)));if([...select.options].some(o=>o.value===prev))select.value=prev;
- const linked=root&&getMappings()[select.value];$('driveCategoryStatus').textContent=linked?'Carpeta vinculada':root?.managed?'Se preparará al subir un libro':'Vincula una carpeta existente o crea una nueva para esta categoría.';
+ const linked=root&&getMappings()[select.value];$('driveCategoryStatus').textContent=linked?'Carpeta vinculada':'Se preparará al subir un libro.';
  $('driveMapCategory').hidden=!!root?.managed;$('driveCreateCategory').hidden=!!linked||!!root?.managed;
  $('driveLocalBooks').replaceChildren();$('driveRemoteBooks').replaceChildren();
  if(connected&&root){
