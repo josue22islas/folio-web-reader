@@ -2,7 +2,7 @@
 /* Local library: original documents and catalog in separate IndexedDB stores. */
 (()=>{
 const defaultCategories=['Sin clasificar','Tecnología y programación','Tecnología y programación / Desarrollo web','Tecnología y programación / Desarrollo móvil','Tecnología y programación / Inteligencia artificial','Tecnología y programación / Bases de datos','Educación','Educación / Cursos','Educación / Material de estudio','Ciencia','Historia','Novelas y literatura','Negocios y finanzas','Desarrollo personal','Documentos personales'];
-const categories=[...defaultCategories];let customCategories=[];
+const categories=[...defaultCategories];let customCategories=[],iconChoices=new Map(),editingCategory=null,chosenIcon='auto';
 const $=id=>document.getElementById(id);
 let opening=null,api=null,filter='all',revision=0,view='home',latest=null,allCategoriesVisible=false;
 const changes=typeof BroadcastChannel==='function'?new BroadcastChannel('mi-biblioteca-cambios-v1'):null;
@@ -11,8 +11,8 @@ if(changes)changes.onmessage=()=>window.dispatchEvent(new Event('folio:local-cha
 else window.addEventListener('storage',e=>{if(e.key==='folio:library-changed')window.dispatchEvent(new Event('folio:local-change'))});
 function open(){
  if(!opening)opening=new Promise((resolve,reject)=>{
- const req=indexedDB.open('mi-biblioteca-local',2);
- req.onupgradeneeded=()=>{const db=req.result;if(!db.objectStoreNames.contains('books'))db.createObjectStore('books',{keyPath:'id'});if(!db.objectStoreNames.contains('files'))db.createObjectStore('files',{keyPath:'id'});if(!db.objectStoreNames.contains('categories'))db.createObjectStore('categories',{keyPath:'key'})};
+ const req=indexedDB.open('mi-biblioteca-local',3);
+ req.onupgradeneeded=()=>{const db=req.result;if(!db.objectStoreNames.contains('books'))db.createObjectStore('books',{keyPath:'id'});if(!db.objectStoreNames.contains('files'))db.createObjectStore('files',{keyPath:'id'});if(!db.objectStoreNames.contains('categories'))db.createObjectStore('categories',{keyPath:'key'});if(!db.objectStoreNames.contains('categoryIcons'))db.createObjectStore('categoryIcons',{keyPath:'key'})};
  req.onsuccess=()=>{const db=req.result;db.onversionchange=()=>{db.close();opening=null};resolve(db)};
  req.onerror=()=>reject(req.error||Error('IndexedDB no disponible'));req.onblocked=()=>reject(Error('Cierra las otras ventanas de la aplicación'));
  }).catch(e=>{opening=null;throw e});
@@ -38,30 +38,30 @@ function categoryPath(name,parent='',known=categories){
  if(known.some(c=>normalize(c)===normalize(path)))throw Error('Ya existe una categoría con ese nombre en esta ubicación.');
  return path;
 }
-async function createCategory(name,parent){
- return tx(['categories'],'readwrite',(t,done)=>{
+async function createCategory(name,parent,icon='auto'){
+ return tx(['categories','categoryIcons'],'readwrite',(t,done)=>{
  const store=t.objectStore('categories'),req=store.getAll();
  req.onsuccess=()=>{try{
  const known=[...defaultCategories,...req.result.map(c=>c.path)];
  const path=categoryPath(name,parent,known);
- store.add({key:normalize(path),path,created:Date.now()});done(path);
+ store.add({key:normalize(path),path,created:Date.now()});if(icon!=='auto'&&CategoryIcons.get(icon))t.objectStore('categoryIcons').put({key:normalize(path),icon});done(path);
  }catch(e){done({error:e.message})}};
  }).then(result=>{if(result?.error)throw Error(result.error);return result});
 }
 async function removeCategory(path){
  if(!customCategories.includes(path))throw Error('Solo puedes eliminar categorías personalizadas.');
- const result=await tx(['categories','books'],'readwrite',(t,done)=>{
+ const result=await tx(['categories','books','categoryIcons'],'readwrite',(t,done)=>{
   const request=t.objectStore('books').getAll();
   request.onsuccess=()=>{
    if(request.result.some(book=>inCategory(book,path))||categories.some(c=>c.startsWith(path+' / '))){done('La categoría contiene libros o subcategorías. Muévelos primero.');return}
-   t.objectStore('categories').delete(normalize(path));done('');
+   t.objectStore('categories').delete(normalize(path));t.objectStore('categoryIcons').delete(normalize(path));done('');
   };
  },false);
  if(result)throw Error(result);
  announce();
 }
 async function loadCategories(){
- const saved=await read('categories');customCategories=saved.map(c=>c.path).sort((a,b)=>a.localeCompare(b,'es'));
+ const [saved,icons]=await Promise.all([read('categories'),read('categoryIcons')]);iconChoices=new Map(icons.filter(x=>CategoryIcons.get(x.icon)).map(x=>[x.key,x.icon]));customCategories=saved.map(c=>c.path).sort((a,b)=>a.localeCompare(b,'es'));
  categories.splice(0,categories.length,...defaultCategories,...customCategories);
 }
 function syncOptions(){
@@ -95,16 +95,14 @@ const quickCategories=[['Tecnología y programación','Tecnología'],['Educació
 function visibleCategoryEntries(all,custom=customCategories,known=categories){
  return all?known.map(path=>[path,path.split(' / ').pop()]):[...quickCategories,...custom.map(path=>[path,path.split(' / ').pop()])];
 }
-function categoryIcon(path){const name=path.split(' / ').pop();return categoryIcons[name]||folderIcon}
+function categoryIcon(path){const name=path.split(' / ').pop(),custom=CategoryIcons.get(iconChoices.get(normalize(path)));return custom?.path||categoryIcons[name]||(path==='@other'?folderIcon:CategoryIcons.suggest(name).path)}
 function syncCategoryTiles(){
  const container=$('categoryTiles'),entries=visibleCategoryEntries(allCategoriesVisible);
  const active=document.activeElement,focused=container.contains(active)?active.dataset.category:null;
  const fragment=document.createDocumentFragment();
  for(const [path,label] of entries){
  const tile=node('button','category-tile');tile.type='button';tile.dataset.category=path;tile.setAttribute('aria-pressed','false');tile.title=path==='@other'?'Otros (agrupados)':path;
- const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('fill','none');svg.setAttribute('stroke','currentColor');svg.setAttribute('stroke-width','1.65');svg.setAttribute('stroke-linecap','round');svg.setAttribute('stroke-linejoin','round');svg.setAttribute('aria-hidden','true');
- const p=document.createElementNS('http://www.w3.org/2000/svg','path');p.setAttribute('d',categoryIcon(path));svg.append(p);
- tile.append(svg,node('strong','',label),node('small','category-count','0 libros'));
+ tile.append(CategoryIcons.svg(categoryIcon(path)),node('strong','',label),node('small','category-count','0 libros'));
  if(path.includes(' / '))tile.append(node('small','category-parent',path.split(' / ').slice(0,-1).join(' / ')));
  fragment.append(tile);
  }
@@ -148,7 +146,7 @@ async function render(){
    tile.setAttribute('aria-pressed',String($('bookCategory').value===tile.dataset.category));
  }
  const selected=$('bookCategory').value;$('activeCategory').hidden=!selected;$('activeCategoryName').textContent=selected==='@other'?'Otros':selected;
- $('deleteCategory').hidden=!customCategories.includes(selected);
+ $('deleteCategory').hidden=!customCategories.includes(selected);$('editCategoryIcon').hidden=!categories.includes(selected);
  const state=$('readingFilter').value;
  const shown=books.filter(b=>matches(b,view==='downloads'?'':$('bookSearch').value.trim(),view==='downloads'?'':$('bookCategory').value,view==='downloads'?'offline':filter)&&matches(b,'','',state));
  grid.replaceChildren();
@@ -176,7 +174,36 @@ function setView(next){
  $('libraryNav').querySelectorAll('button').forEach(b=>{if(b.dataset.view===next)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')});
  $('library').scrollTop=0;render();
 }
-function init(handlers){api=handlers;syncOptions();window.addEventListener('folio:local-change',()=>render());window.addEventListener('folio:drive-change',()=>{if(!$('library').hidden)render()});
+async function saveCategoryIcon(path,icon){
+ return tx(['categories','categoryIcons'],'readwrite',(t,done)=>{
+ const req=t.objectStore('categories').get(normalize(path));
+ req.onsuccess=()=>{if(!defaultCategories.includes(path)&&req.result?.path!==path){done(false);return}
+ const store=t.objectStore('categoryIcons');if(icon==='auto')store.delete(normalize(path));else if(CategoryIcons.get(icon))store.put({key:normalize(path),icon});else{done(false);return}done(true)};
+ }).then(ok=>{if(!ok)throw Error('No se pudo guardar el icono de esta categoría.')});
+}
+function iconPreview(){
+ const name=editingCategory?editingCategory.split(' / ').pop():$('categoryName').value.trim();
+ const item=CategoryIcons.get(chosenIcon)||CategoryIcons.suggest(name);
+ const path=chosenIcon==='auto'?(categoryIcons[name]||item.path):item.path;
+ $('categoryIconPreview').replaceChildren(CategoryIcons.svg(path));$('categoryPreviewName').textContent=name||'Nueva categoría';$('categoryIconLabel').textContent=chosenIcon==='auto'?'Automático · '+item.label:item.label;
+}
+function renderIconPicker(){
+ const grid=$('categoryIconGrid'),query=$('categoryIconSearch').value,group=$('categoryIconGroup').value,items=CategoryIcons.search(query,group);
+ const fragment=document.createDocumentFragment();
+ function tile(id,label,path){const b=node('button','category-icon-choice');b.type='button';b.dataset.icon=id;b.setAttribute('aria-pressed',String(chosenIcon===id));b.title=label;b.append(CategoryIcons.svg(path),node('span','',label));fragment.append(b)}
+ if(!query.trim()&&!group)tile('auto','Automático',CategoryIcons.suggest(editingCategory||$('categoryName').value).path);
+ for(const item of items)tile(item.id,item.label,item.path);
+ if(!items.length)fragment.append(node('p','privacy','No se encontraron iconos. Prueba otra palabra.'));
+ grid.replaceChildren(fragment);$('categoryIconCount').textContent=items.length+' de '+CategoryIcons.entries.length+' iconos';iconPreview();
+}
+function resetIconPicker(path=null){
+ editingCategory=path;chosenIcon=path?(iconChoices.get(normalize(path))||'auto'):'auto';
+ $('categoryFormTitle').textContent=path?'Cambiar icono':'Nueva categoría';$('categoryName').disabled=!!path;$('categoryParent').disabled=!!path;
+ if(path)$('categoryName').value=path.split(' / ').pop();else $('categoryName').value='';
+ $('saveCategory').textContent=path?'Guardar icono':'Crear carpeta';$('categoryIconSearch').value='';$('categoryIconGroup').value='';$('categoryError').textContent='';renderIconPicker();
+}
+function closeCategoryForm(){const form=$('categoryForm');form.hidden=true;$('newCategory').setAttribute('aria-expanded','false');resetIconPicker();$('newCategory').focus()}
+function init(handlers){api=handlers;syncOptions();for(const g of CategoryIcons.groups)$('categoryIconGroup').add(new Option(g,g));$('autoCategoryIcon').onclick=()=>{chosenIcon='auto';renderIconPicker()};$('categoryIconSearch').oninput=renderIconPicker;$('categoryIconGroup').onchange=renderIconPicker;$('categoryName').oninput=()=>{iconPreview();if(chosenIcon==='auto')renderIconPicker()};$('categoryIconGrid').onclick=e=>{const button=e.target.closest('[data-icon]');if(!button)return;chosenIcon=button.dataset.icon;for(const b of $('categoryIconGrid').querySelectorAll('[data-icon]'))b.setAttribute('aria-pressed',String(b===button));iconPreview()};$('editCategoryIcon').onclick=()=>{const path=$('bookCategory').value;if(!categories.includes(path))return;resetIconPicker(path);$('categoryForm').hidden=false;$('categoryIconSearch').focus();$('categoryForm').scrollIntoView({block:'nearest'})};window.addEventListener('folio:local-change',()=>render());window.addEventListener('folio:drive-change',()=>{if(!$('library').hidden)render()});
  $('libraryNav').querySelectorAll('button').forEach(b=>b.onclick=()=>setView(b.dataset.view));
  $('libraryCloud').onclick=()=>setView('cloud');$('librarySettings').onclick=()=>setView('settings');
  $('readingFilter').onchange=render;
@@ -184,11 +211,11 @@ function init(handlers){api=handlers;syncOptions();window.addEventListener('foli
  $('clearCategory').onclick=()=>{$('bookCategory').value='';render()};
  $('deleteCategory').onclick=async()=>{const path=$('bookCategory').value;if(!customCategories.includes(path))return;if(!confirm('¿Eliminar la categoría local «'+path+'»? La carpeta de Google Drive y los archivos remotos se conservan.'))return;try{await removeCategory(path);$('bookCategory').value='';await render();api.notify('Categoría local eliminada.')}catch(e){api.notify(e.message||'No se pudo eliminar la categoría.')}};
  $('categoryTiles').onclick=e=>{const b=e.target.closest('[data-category]');if(!b)return;$('bookCategory').value=$('bookCategory').value===b.dataset.category?'':b.dataset.category;if(categories.includes($('bookCategory').value))$('importCategory').value=$('bookCategory').value;render()};
- $('newCategory').onclick=()=>{const form=$('categoryForm');form.hidden=!form.hidden;$('newCategory').setAttribute('aria-expanded',String(!form.hidden));if(!form.hidden){const current=$('bookCategory').value;$('categoryParent').value=categories.includes(current)&&current.split(' / ').length<4?current:'';$('categoryName').focus()}};
- $('cancelCategory').onclick=()=>{$('categoryForm').hidden=true;$('newCategory').setAttribute('aria-expanded','false');$('categoryError').textContent='';$('newCategory').focus()};
+ $('newCategory').onclick=()=>{const form=$('categoryForm');if(!form.hidden&&!editingCategory){closeCategoryForm();return}resetIconPicker();form.hidden=false;$('newCategory').setAttribute('aria-expanded','true');const current=$('bookCategory').value;$('categoryParent').value=categories.includes(current)&&current.split(' / ').length<4?current:'';$('categoryName').focus()};
+ $('cancelCategory').onclick=closeCategoryForm;
  $('categoryForm').onsubmit=async e=>{e.preventDefault();const submit=$('saveCategory');if(submit.disabled)return;submit.disabled=true;$('categoryError').textContent='';
- try{const path=await createCategory($('categoryName').value,$('categoryParent').value);await loadCategories();syncOptions();$('bookCategory').value=path;$('importCategory').value=path;$('categoryName').value='';$('categoryForm').hidden=true;$('newCategory').setAttribute('aria-expanded','false');await render();api.notify('Categoría creada: '+path);$('newCategory').focus()}
- catch(err){$('categoryError').textContent=err.message||'No se pudo guardar la categoría.'}finally{submit.disabled=false}};
+ try{const editing=editingCategory;let path;if(editing){await saveCategoryIcon(editing,chosenIcon);path=editing}else path=await createCategory($('categoryName').value,$('categoryParent').value,chosenIcon);await loadCategories();syncOptions();$('bookCategory').value=path;$('importCategory').value=path;closeCategoryForm();await render();api.notify(editing?'Icono actualizado':'Categoría creada: '+path)}
+ catch(err){$('categoryError').textContent=err.message||'No se pudo guardar.'}finally{submit.disabled=false}};
 
  $('addBook').onclick=()=>{const panel=$('importPanel');panel.hidden=!panel.hidden;$('addBook').setAttribute('aria-expanded',String(!panel.hidden));window.DriveLibrary?.updateImportChoice();if(!panel.hidden)panel.scrollIntoView({block:'nearest'})};
 $('bookSearch').oninput=render;$('bookCategory').onchange=render;$('libraryFilters').querySelectorAll('button').forEach(b=>b.onclick=()=>{filter=b.dataset.filter;$('libraryFilters').querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));render()});$('persistBooks').onclick=async()=>{try{const ok=await navigator.storage?.persist?.();api.notify(ok?'Persistencia concedida.':'Persistencia no concedida. Conserva una copia de los libros.')}catch{api.notify('No se pudo solicitar persistencia.')}};render()}

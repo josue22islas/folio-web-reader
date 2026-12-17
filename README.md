@@ -334,3 +334,10 @@ Después de desplegar, abre la URL que muestra Pages y comprueba que la bibliote
 - Una subida solo se confirma tras consultar metadatos y comprobar carpeta padre, tamaño y huella SHA-256 registrada; el estado de catálogo también verifica esos datos. No se elimina la copia local.
 - Se conserva la cola autorizada al guardar el original, incluso si expira el token durante la importación. No se transfiere a una cuenta/raíz distinta. Errores por libro persistentes, motivo de respuesta de Drive, acción Vincular categoría en Nube y acceso directo al destino al fallar una subida manual.
 - No se tuvo acceso al IndexedDB ni a la sesión OAuth del iPhone, por lo que no se pudo recuperar el archivo ni reproducir el error concreto de autorización. Pruebas de lógica de confirmación y sintaxis; transferencia real pendiente.
+
+
+### 2026-12-17 · Category Icon Library (v35)
+
+- Nueva categoría incluye 62 iconos SVG locales, siete grupos temáticos, búsqueda por etiquetas y sinónimos en español, vista previa y sugerencia automática basada en nombre. Seleccionar una categoría existente permite Cambiar icono y restaurar el automático.
+- IndexedDB v3 añade exclusivamente el almacén categoryIcons, separado de libros, archivos y categorías. Se preservan los registros existentes; la creación/eliminación de una categoría y su icono se escriben en una transacción. Los iconos personalizados son locales, no modifican las carpetas ni permisos de Drive. Catálogo propio sin CDN, incluido en precache PWA; funciona sin conexión.
+- Se conservan el diseño, los filtros, el lector y la versión actual de Drive v34. Validación de sintaxis, búsqueda y sugerencias, IDs HTML y referencias de caché; pendiente verificar interacción y migración real en Safari/iPhone.
