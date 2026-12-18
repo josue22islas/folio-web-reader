@@ -185,3 +185,21 @@ body:not(.pdf-zoomed) #stage .pdf-page{touch-action:none;overflow:hidden}
 .category-icon-choice[aria-pressed=true]{background:#e0ece4;border:2px solid #315e56;padding:6px 2px}
 .category-icon-choice:focus-visible{outline:2px solid #315e56;outline-offset:1px}#autoCategoryIcon{justify-self:start;font-size:11px}
 @media(max-width:380px){.category-icon-controls{grid-template-columns:1fr}}
+
+/* Adaptive page height v36: one measured viewport for PDF, Word, snapshots and page turns. */
+#reader{height:100vh;height:100dvh}
+#stage{align-self:start;margin-top:max(0px,calc((var(--reader-visible-h,100dvh) - var(--pageh))/2))}
+.pdf-page{inset:var(--reader-top,42px) 10px var(--reader-bottom,30px);display:flex;align-items:flex-start;justify-content:flex-start;container-type:normal;overflow:hidden;touch-action:none}
+.pdf-page img{display:block;flex:0 0 auto;width:auto;height:auto;max-width:none;max-height:none;margin:auto;transform:none;object-fit:contain}
+.pdf-page:has(.placeholder){display:grid;place-items:center}
+body #stage .pdf-page.pdf-pan,.pdf-page.pdf-pan{overflow:auto;touch-action:pan-x pan-y;overscroll-behavior:contain}
+#scrollView{padding:0;scroll-padding:0}
+.scroll-page{scroll-margin-top:0}
+.page-content img,.page-content svg{max-height:max(1px,calc(var(--pageh) - var(--reader-top,56px) - var(--reader-bottom,45px) - 24px))}
+body.compact-reader .pdf-page{left:6px;right:6px}
+body.compact-reader .page-content{top:var(--reader-top,65px);bottom:var(--reader-bottom,55px)}
+body.compact-reader .page-heading,body.compact-reader .page-number{display:none}
+body:not(.compact-reader) .page-content{top:max(56px,calc(var(--reader-top,42px) + 20px));bottom:max(45px,calc(var(--reader-bottom,30px) + 20px))}
+body:not(.compact-reader) .page-heading{top:var(--reader-top,29px)}
+body:not(.compact-reader) .page-number{bottom:var(--reader-bottom,21px)}
+body:not(.compact-reader) .sheet:has(.pdf-page) .page-heading,body:not(.compact-reader) .sheet:has(.pdf-page) .page-number,body:not(.compact-reader) .page-copy:has(.pdf-page) .page-heading,body:not(.compact-reader) .page-copy:has(.pdf-page) .page-number{display:none}
