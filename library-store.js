@@ -126,17 +126,18 @@ async function save(file,id,category,total,progress,marks){
  }).then(result=>{if(result?.error)throw Error(result.error);return result});
 }
 
-async function saveNotebook(file,id,category,hash,expected=null){
+async function saveNotebook(file,id,category,hash,expected=null,title=file.name.replace(/\.folionote$/i,''),total=null){
  if(!/^note:[a-f0-9-]{36}$/i.test(id)||!/^([a-f0-9]{64})$/.test(hash))throw Error('Identificador de cuadernillo inválido.');
  return tx(['books','files','categories'],'readwrite',(t,done)=>{
  const books=t.objectStore('books'),q=books.get(id),valid=t.objectStore('categories').get(normalize(category));let a=false,b=false;
  function commit(){if(!a||!b)return;const old=q.result;if(!defaultCategories.includes(category)&&valid.result?.path!==category){done({error:'La categoría ya no existe.'});return}
  if((old?.contentHash||null)!==expected||(old&&old.kind!=='folionote')){done({error:'Este cuadernillo cambió en otra ventana. Cierra el editor y vuelve a abrirlo para evitar sobrescribir cambios.'});return}
- const now=Date.now(),record={...(old||{id,favorite:false,index:0,total:1,marks:[],added:now}),name:file.name,title:file.name.replace(/\\.[^.]+$/,''),kind:'folionote',size:file.size,type:file.type,modified:now,category,contentHash:hash,lastOpened:now};
+ const now=Date.now(),record={...(old||{id,favorite:false,index:0,total:1,marks:[],added:now}),name:file.name,title,kind:'folionote',size:file.size,type:file.type,modified:now,category,contentHash:hash,lastOpened:now,...(Number.isInteger(total)&&total>0?{total}:{} )};
  books.put(record);t.objectStore('files').put({id,blob:file.slice(0,file.size,file.type)});done(record)}
  q.onsuccess=()=>{a=true;commit()};valid.onsuccess=()=>{b=true;commit()}
  }).then(result=>{if(result?.error)throw Error(result.error);return result});
 }
+function readNotebook(id){return tx(['books','files'],'readonly',(t,done)=>{const a=t.objectStore('books').get(id),b=t.objectStore('files').get(id);let ready=0;const finish=()=>{if(++ready===2)done({record:a.result,blob:b.result?.blob})};a.onsuccess=finish;b.onsuccess=finish})}
 function track(id,index,total,marks){if(id&&id!=='demo')patch(id,{index,total,marks:[...marks],lastOpened:Date.now()},false).catch(e=>console.warn('Progreso local',e))}
 async function remove(id){await tx(['books','files'],'readwrite',t=>{t.objectStore('books').delete(id);t.objectStore('files').delete(id)})}
 function node(tag,cls,text){const el=document.createElement(tag);if(cls)el.className=cls;if(text!==undefined)el.textContent=text;return el}
@@ -232,5 +233,5 @@ function init(handlers){api=handlers;syncOptions();for(const g of CategoryIcons.
 
  $('addBook').onclick=()=>{const panel=$('importPanel');panel.hidden=!panel.hidden;$('addBook').setAttribute('aria-expanded',String(!panel.hidden));window.DriveLibrary?.updateImportChoice();if(!panel.hidden)panel.scrollIntoView({block:'nearest'})};
 $('bookSearch').oninput=render;$('bookCategory').onchange=render;$('libraryFilters').querySelectorAll('button').forEach(b=>b.onclick=()=>{filter=b.dataset.filter;$('libraryFilters').querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));render()});$('persistBooks').onclick=async()=>{try{const ok=await navigator.storage?.persist?.();api.notify(ok?'Persistencia concedida.':'Persistencia no concedida. Conserva una copia de los libros.')}catch{api.notify('No se pudo solicitar persistencia.')}};render()}
-window.LocalLibrary={init,render,save,saveNotebook,openBook,track,identity,selectedCategory,matches,inCategory,bytes,categories,categoryPath,visibleCategoryEntries,categoryIcon,listBooks:()=>read('books'),getBook:id=>read('books',id),readBlob:async id=>(await read('files',id))?.blob,importCloud:(file,category)=>api.read(file,null,category)};
+window.LocalLibrary={init,render,save,saveNotebook,readNotebook,openBook,track,identity,selectedCategory,matches,inCategory,bytes,categories,categoryPath,visibleCategoryEntries,categoryIcon,listBooks:()=>read('books'),getBook:id=>read('books',id),readBlob:async id=>(await read('files',id))?.blob,importCloud:(file,category)=>api.read(file,null,category)};
 })();
