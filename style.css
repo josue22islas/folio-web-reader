@@ -203,3 +203,25 @@ body:not(.compact-reader) .page-content{top:max(56px,calc(var(--reader-top,42px)
 body:not(.compact-reader) .page-heading{top:var(--reader-top,29px)}
 body:not(.compact-reader) .page-number{bottom:var(--reader-bottom,21px)}
 body:not(.compact-reader) .sheet:has(.pdf-page) .page-heading,body:not(.compact-reader) .sheet:has(.pdf-page) .page-number,body:not(.compact-reader) .page-copy:has(.pdf-page) .page-heading,body:not(.compact-reader) .page-copy:has(.pdf-page) .page-number{display:none}
+
+/* Cuadernillos v37: structured editable paper, mobile-first and offline. */
+.notebook-create{margin-top:8px;background:transparent!important;color:#24483f!important;border:1px solid #315e56!important}
+.notebook-editor{position:fixed;inset:0;z-index:35;display:flex;flex-direction:column;background:#f5f1e9;color:#24483f;height:100vh;height:100dvh}
+.notebook-editor[hidden]{display:none}
+.note-head,.note-footer{flex:none;background:#fff;border-bottom:1px solid #e5e0d6;padding:12px max(14px,env(safe-area-inset-right)) 12px max(14px,env(safe-area-inset-left))}
+.note-head{padding-top:max(12px,env(safe-area-inset-top));display:flex;align-items:center;justify-content:space-between;gap:8px}.note-head strong{font-size:14px;text-align:center}
+.note-head button,.note-footer button{font-size:12px;min-height:36px}
+.note-scroll{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding:14px}
+.note-paper{max-width:680px;margin:auto;padding:20px;background:#fff;border:1px solid #e5e0d6;border-radius:12px;display:grid;gap:10px}
+.note-paper label{font-size:12px;font-weight:650}
+.note-paper input,.note-paper select,.note-block textarea{color:#203b34;background:#fff;border:1px solid #e5e0d6;border-radius:8px;padding:10px;font:inherit;min-width:0;width:100%}
+.note-paper input{font-family:Georgia,serif;font-size:24px}.note-paper select{font-size:16px}
+.note-block{margin-bottom:12px;border:1px solid #e5e0d6;border-radius:10px;overflow:hidden}
+.note-block-bar{display:flex;flex-wrap:wrap;gap:4px;align-items:center;background:#f5f1e9;padding:6px}
+.note-block-bar select{width:auto;flex:1;min-width:90px;font-size:13px;padding:6px}
+.note-block-bar button{min-width:32px;min-height:34px;padding:5px 8px}
+.note-block-bar button[aria-pressed=true]{background:#315e56;color:#fff}
+.note-block textarea{border:0;border-radius:0;display:block;resize:vertical;font-family:Georgia,serif;font-size:18px;line-height:1.5;padding:14px;min-height:90px}
+.note-block textarea[data-kind=h1]{font-size:26px}.note-block textarea[data-kind=h2]{font-size:22px}.note-block textarea[data-kind=quote]{border-left:4px solid #315e56}
+.note-footer{border-top:1px solid #e5e0d6;border-bottom:0;padding-bottom:max(12px,env(safe-area-inset-bottom))}.note-footer p{font-size:12px;line-height:1.4;margin:0 0 8px;overflow-wrap:anywhere}.note-footer>div{display:flex;flex-wrap:wrap;gap:6px}
+@media(max-width:380px){.note-paper{padding:12px}.note-head{gap:4px}.note-head strong{font-size:12px}}

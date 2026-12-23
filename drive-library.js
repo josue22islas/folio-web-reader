@@ -75,7 +75,7 @@ function pickerOptions(folders){
  if(c.client!==config.client)throw Error('Conecta de nuevo con el cliente OAuth seleccionado.');
  if(!window.google?.picker)throw Error('Selector aún no cargado.');
  const view=new google.picker.DocsView(folders?google.picker.ViewId.FOLDERS:google.picker.ViewId.DOCS).setIncludeFolders(true).setSelectFolderEnabled(folders);
- if(!folders)view.setMimeTypes('application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document');
+ if(!folders)view.setMimeTypes('application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/json');
  return new google.picker.PickerBuilder().addView(view).setOAuthToken(requireToken()).setDeveloperKey(c.key).setAppId(c.project).setOrigin(location.origin);
 }
 async function choose(folders,callback){
@@ -132,6 +132,7 @@ async function targetCategory(category){
  }
  putMapping(category,parent);return parent;
 }
+function bookHash(book){return book.kind==='folionote'&&/^[a-f0-9]{64}$/.test(book.contentHash||'')?book.contentHash:hashOf(book.id)}
 function hashOf(id){return /^sha256:[a-f0-9]{64}$/.test(id)?id.slice(7):''}
 function transfer(url,body,onProgress){
  return new Promise((resolve,reject)=>{
@@ -143,26 +144,28 @@ function transfer(url,body,onProgress){
   xhr.send(body);
  });
 }
+async function finishBackup(book,key,hash){const current=await LocalLibrary.getBook(book.id);if(current&&current.category===book.category&&bookHash(current)===hash){dequeue(book.id,key);saveError(key,book.id,'')}else{saveError(key,book.id,'Se respaldó una versión anterior; guarda la versión actual en Drive.');throw Error('Se respaldó una versión anterior. La versión actual está pendiente.')}}
 async function upload(book){
  const key=pendingKey(),rootId=root?.id;const guard=()=>{if(!active()||!root||pendingKey()!==key)throw Error('La sesión cambió. Reconecta la misma cuenta para reintentar.');};guard();const parent=await targetCategory(book.category),stored=await LocalLibrary.readBlob(book.id);guard();
  if(!stored)throw Error('No hay una copia local del libro.');
- const hash=hashOf(book.id);if(!hash)throw Error('Vuelve a importar el libro para obtener su huella SHA-256.');
+ const hash=bookHash(book);if(!hash)throw Error('Vuelve a importar el libro para obtener su huella SHA-256.');if(book.kind==='folionote'){const actual=await LocalLibrary.identity(stored,await stored.arrayBuffer());if(actual!=='sha256:'+hash)throw Error('El cuadernillo cambió mientras se preparaba la subida. Reintenta.')}guard();
  const existing=await list(quote(parent)+" in parents and appProperties has { key='folioHash' and value="+quote(hash)+" }");
- guard();if(existing.length){const verified=existing.find(f=>verifyCopy(f,parent,hash,stored.size));if(!verified)throw Error('Hay una copia con la misma huella, pero no coincide su tamaño o ubicación. Revísala en Drive.');dequeue(book.id,key);saveError(key,book.id,'');status('Copia verificada en «'+book.category+'».');return 'Copia verificada en Drive · '+book.category}
- const boundary='folio_'+crypto.randomUUID(),mime=book.kind==='pdf'?'application/pdf':'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
- const meta={name:book.name,mimeType:mime,parents:[parent],appProperties:{folioHash:hash,folioRoot:rootId}};
+ guard();if(existing.length){const verified=existing.find(f=>verifyCopy(f,parent,hash,stored.size));if(!verified)throw Error('Hay una copia con la misma huella, pero no coincide su tamaño o ubicación. Revísala en Drive.');await finishBackup(book,key,hash);status('Copia verificada en «'+book.category+'».');return 'Copia verificada en Drive · '+book.category}
+ const boundary='folio_'+crypto.randomUUID(),mime=book.kind==='folionote'?'application/json':book.kind==='pdf'?'application/pdf':'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+ const versionName=book.kind==='folionote'?book.name.replace(/\.folionote$/i,'')+' · '+new Date(book.modified).toISOString().slice(0,16).replace('T',' ').replace(':','-')+' · '+hash.slice(0,8)+'.folionote':book.name;
+ const meta={name:versionName,mimeType:mime,parents:[parent],appProperties:{folioHash:hash,folioRoot:rootId}};
  // Drive multipart/related; explicit user action only.
  const body=new Blob(['--'+boundary+'\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n'+JSON.stringify(meta)+'\r\n--'+boundary+'\r\nContent-Type: '+mime+'\r\n\r\n',stored,'\r\n--'+boundary+'--\r\n'],{type:'multipart/related; boundary='+boundary});
  const result=await transfer('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,size,appProperties',body,p=>status('Subiendo «'+book.title+'» · '+p+' %'));
  if(!result.id)throw Error('Google no confirmó la subida.');
- guard();const verified=await metadata(result.id);guard();if(!verifyCopy(verified,parent,hash,stored.size))throw Error('Drive recibió el archivo, pero no se pudo verificar su carpeta o tamaño. Reintenta la comprobación.');dequeue(book.id,key);saveError(key,book.id,'');
+ guard();const verified=await metadata(result.id);guard();if(!verifyCopy(verified,parent,hash,stored.size))throw Error('Drive recibió el archivo, pero no se pudo verificar su carpeta o tamaño. Reintenta la comprobación.');await finishBackup(book,key,hash);
  await refreshQuota().catch(()=>{});
  const message='Copia verificada en Drive · '+book.category;status(message);return message;
 }
 async function uploadOrQueue(book){const result=await backupImported(book,backupScope(),true);status(result.message)}
 function canBackup(){return active()&&!!account&&!!root}
 function backupScope(){return canBackup()?pendingKey():null}
-function bookStatus(book){if(Object.values(read(queueKey,{})).some(ids=>Array.isArray(ids)&&ids.includes(book.id)))return 'Copia local · subida pendiente';const parent=root&&mappedCategory(book.category);return parent&&remote.some(f=>verifyCopy(f,parent,hashOf(book.id),book.size))?'Copia local + Drive':'Copia local'}
+function bookStatus(book){if(Object.values(read(queueKey,{})).some(ids=>Array.isArray(ids)&&ids.includes(book.id)))return 'Copia local · subida pendiente';const parent=root&&mappedCategory(book.category);return parent&&remote.some(f=>verifyCopy(f,parent,bookHash(book),book.size))?'Copia local + Drive':'Copia local'}
 let importChoiceInitialized=false;
 function updateImportChoice(){const input=$('importDrive'),hint=$('importDriveHint');if(!input||!hint)return;const available=canBackup();input.disabled=!available;if(!available){input.checked=false;importChoiceInitialized=false}else if(!importChoiceInitialized){input.checked=true;importChoiceInitialized=true}hint.textContent=available?'Se enviará una copia a la categoría seleccionada. Si falla, conserva la copia local y reintenta en Nube.':'Conecta Google Drive y vincula la carpeta principal para subir también a la nube.'}
 async function backupImported(book,scope=backupScope(),insideRun=false){if(!scope)return {ok:false,message:'Guardado localmente en «'+book.category+'». Conecta Drive para subirlo.'};const key=scope;if(!queueAuthorized(book,key))return {ok:false,message:'Guardado localmente; no se pudo registrar la subida. Reintenta desde Nube.'};if(!canBackup()||scope!==pendingKey()){saveError(key,book.id,'Conecta de nuevo la cuenta y carpeta que autorizaste al importar.');window.dispatchEvent(new Event('folio:drive-change'));return {ok:false,message:'Guardado localmente. Subida pendiente: reconecta la cuenta y carpeta autorizadas.'}}if(busy&&!insideRun)return {ok:false,message:'Guardado localmente. Subida pendiente en Nube.'};const wasBusy=busy;busy=true;try{const current=await LocalLibrary.getBook(book.id);if(!current)throw Error('La copia local no está disponible.');if(current.category!==book.category)throw Error('La categoría cambió. Revisa el destino antes de reintentar.');if(pendingKey()!==key||!canBackup())throw Error('La cuenta o carpeta cambió.');const message=await upload(current);try{await refresh()}catch{}status(message);window.dispatchEvent(new Event('folio:drive-change'));return {ok:true,message}}catch(e){const reason=e.message||'error de subida';saveError(key,book.id,reason);const message='Guardado localmente · pendiente en Drive: '+reason;status(message);window.dispatchEvent(new Event('folio:drive-change'));return {ok:false,message}}finally{busy=wasBusy;render()}}
@@ -185,7 +188,7 @@ async function retryPending(){
 async function refresh(){
  if(!root||!active())return;
  const q="appProperties has { key='folioRoot' and value="+quote(root.id)+" }";
- const files=await list(q);remote=files.filter(f=>/\.(pdf|docx)$/i.test(f.name)&&f.mimeType!==FOLDER);
+ const files=await list(q);remote=files.filter(f=>/\.(pdf|docx|folionote)$/i.test(f.name)&&f.mimeType!==FOLDER);
  let invalid=[];
  if(Date.now()-lastMappingCheck>60000){
   const mappings=getMappings();
@@ -199,7 +202,7 @@ async function refresh(){
  if(invalid.length)status('Carpetas ya no disponibles: '+invalid.join(', ')+'. Vuelve a vincularlas si existen.');
 }
 async function download(id){
- const category=$('driveCategory').value;const f=await metadata(id);if(!/\.(pdf|docx)$/i.test(f.name)||f.trashed)throw Error('Selecciona un PDF o DOCX.');
+ const category=$('driveCategory').value;const f=await metadata(id);if(!/\.(pdf|docx|folionote)$/i.test(f.name)||f.trashed)throw Error('Selecciona un PDF, DOCX o cuadernillo editable.');
  if(Number(f.size)>MAX)throw Error('El documento supera 100 MB.');
  const res=await request(API+'/files/'+encodeURIComponent(id)+'?alt=media'),blob=await res.blob();if(blob.size>MAX)throw Error('El documento supera 100 MB.');
  const file=new File([blob],f.name,{type:f.mimeType,lastModified:Date.parse(f.modifiedTime)||Date.now()});
